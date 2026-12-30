@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { fetchProfile, saveProfile } from "@/lib/data/profile";
+import { formatCpf, formatPhone, isValidCpf, onlyDigits } from "@/lib/masks";
 
 export const Route = createFileRoute("/onboarding")({
   head: () => ({ meta: [{ title: "Primeiros passos — Discovery" }] }),
@@ -20,10 +21,6 @@ export const Route = createFileRoute("/onboarding")({
 });
 
 const STEPS = ["Seus dados", "Sua família", "Pronto"] as const;
-
-function onlyDigits(v: string) {
-  return v.replace(/\D/g, "");
-}
 
 function OnboardingPage() {
   const navigate = useNavigate();
@@ -47,8 +44,8 @@ function OnboardingPage() {
       setStep(Math.min(profile?.onboarding_step ?? 0, 2));
       setForm({
         name: profile?.name ?? "",
-        whatsapp: profile?.whatsapp ?? profile?.phone ?? "",
-        cpf: profile?.cpf ?? "",
+        whatsapp: formatPhone(profile?.whatsapp ?? profile?.phone ?? ""),
+        cpf: formatCpf(profile?.cpf ?? ""),
         familyName: (settings.data?.family_name as string | undefined) ?? "",
       });
     })();
@@ -66,7 +63,7 @@ function OnboardingPage() {
         if (form.name.trim().length < 3) { toast.error("Informe seu nome completo"); return; }
         if (onlyDigits(form.whatsapp).length < 10) { toast.error("Informe um WhatsApp com DDD"); return; }
         const cpf = onlyDigits(form.cpf);
-        if (cpf && cpf.length !== 11) { toast.error("O CPF precisa ter 11 números"); return; }
+        if (cpf && !isValidCpf(cpf)) { toast.error("CPF inválido. Confira os números digitados"); return; }
         await saveProfile(userId, {
           name: form.name.trim(),
           whatsapp: onlyDigits(form.whatsapp),
@@ -135,10 +132,10 @@ function OnboardingPage() {
               <Input id="email" value={email} disabled />
             </Field>
             <Field id="whatsapp" label="WhatsApp (com DDD)">
-              <Input id="whatsapp" type="tel" placeholder="(11) 90000-0000" value={form.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} />
+              <Input id="whatsapp" type="tel" inputMode="tel" placeholder="(11) 90000-0000" maxLength={15} value={form.whatsapp} onChange={(e) => set("whatsapp", formatPhone(e.target.value))} />
             </Field>
             <Field id="cpf" label="CPF (opcional)">
-              <Input id="cpf" inputMode="numeric" placeholder="000.000.000-00" value={form.cpf} onChange={(e) => set("cpf", e.target.value)} />
+              <Input id="cpf" inputMode="numeric" placeholder="000.000.000-00" maxLength={14} value={form.cpf} onChange={(e) => set("cpf", formatCpf(e.target.value))} />
             </Field>
           </section>
         )}

@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PasswordInput } from "@/components/app/PasswordInput";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legal";
+import { formatPhone, onlyDigits } from "@/lib/masks";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -122,7 +123,7 @@ function AuthPage() {
         data: {
           full_name: v.fullName,
           family_name: v.familyName,
-          phone: v.phone,
+          phone: onlyDigits(v.phone),
           terms_version: TERMS_VERSION,
           privacy_version: PRIVACY_VERSION,
           terms_accepted_at: new Date().toISOString(),
@@ -189,7 +190,7 @@ function AuthPage() {
                     <Input id="familyName" value={form.familyName} onChange={(e) => set("familyName", e.target.value)} />
                   </Field>
                   <Field id="phone" label="Celular (com DDD)" error={errors.phone}>
-                    <Input id="phone" type="tel" autoComplete="tel" placeholder="(11) 90000-0000" value={form.phone} onChange={(e) => set("phone", e.target.value)} />
+                    <Input id="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="(11) 90000-0000" maxLength={15} value={form.phone} onChange={(e) => set("phone", formatPhone(e.target.value))} />
                   </Field>
                 </>
               )}
