@@ -29,7 +29,7 @@ function Page() {
 
   return (
     <>
-      <PageHeader eyebrow="Discovery" title="Objetivos" />
+      <PageHeader title="Objetivos" />
       <Panel className="mb-6">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <Stat label="Já guardado" value={money(saved)} tone="primary" />
@@ -44,9 +44,9 @@ function Page() {
         addLabel="Novo objetivo"
         fields={[
           { name: "name", label: "Objetivo (ex.: reserva de emergência)", type: "text", required: true },
-          { name: "target_amount", label: "Valor-alvo (R$)", type: "number", required: true, min: 0 },
-          { name: "current_amount", label: "Já guardado (R$)", type: "number", required: true, min: 0, default: 0 },
-          { name: "monthly_contribution", label: "Aporte mensal (R$)", type: "number", required: true, min: 0, default: 0 },
+          { name: "target_amount", label: "Valor-alvo (R$)", type: "money", required: true, min: 0 },
+          { name: "current_amount", label: "Já guardado (R$)", type: "money", required: true, min: 0, default: 0 },
+          { name: "monthly_contribution", label: "Aporte mensal (R$)", type: "money", required: true, min: 0, default: 0 },
           { name: "target_date", label: "Prazo desejado", type: "date" },
         ]}
         render={(g) => {
@@ -66,7 +66,7 @@ function Page() {
                     {g.target_date ? ` · prazo ${dateBR(g.target_date)}` : ""}
                   </p>
                 </div>
-                <p className="font-display font-extrabold text-primary">{Math.round(p.progress)}%</p>
+                <p className="font-display text-primary">{Math.round(p.progress)}%</p>
               </div>
               <ProgressBar value={p.progress} tone={p.late ? "destructive" : "primary"} className="mt-2" />
               <p className={`text-xs mt-1 ${p.late ? "text-destructive" : "text-muted-foreground"}`}>

@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { PageHeader, Panel, Stat, ProgressBar, Empty } from "@/components/app/ui";
+import { EntryTabs } from "@/components/app/EntryTabs";
 import { CrudSection } from "@/components/app/CrudSection";
 import { useFinance } from "@/lib/data/useFinance";
 import { calculateDebtProjection, simulateDebtPayoff, currentMonthIndex, monthLabel } from "@/lib/finance/engine";
@@ -45,7 +46,8 @@ function Page() {
 
   return (
     <>
-      <PageHeader eyebrow="Discovery" title="Dívidas" />
+      <PageHeader title="Lançar" />
+      <EntryTabs value="dividas" />
       <Panel className="mb-6">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <Stat label="Saldo devedor" value={money(totals.remaining)} tone="destructive" />
@@ -63,8 +65,8 @@ function Page() {
           fields={[
             { name: "name", label: "Descrição (ex.: empréstimo)", type: "text", required: true },
             { name: "creditor", label: "Credor (banco/loja)", type: "text" },
-            { name: "total_amount", label: "Valor total (R$)", type: "number", required: true, min: 0 },
-            { name: "installment_amount", label: "Valor da parcela (R$)", type: "number", required: true, min: 0 },
+            { name: "total_amount", label: "Valor total (R$)", type: "money", required: true, min: 0 },
+            { name: "installment_amount", label: "Valor da parcela (R$)", type: "money", required: true, min: 0 },
             { name: "installments_total", label: "Nº total de parcelas", type: "int", required: true, min: 1 },
             { name: "installments_paid", label: "Parcelas já pagas", type: "int", required: true, min: 0, default: 0 },
             { name: "first_due_date", label: "1º vencimento", type: "date", required: true, default: today() },
@@ -82,7 +84,7 @@ function Page() {
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="font-display font-extrabold text-destructive">{money(p.remainingAmount)}</p>
+                    <p className="font-display text-destructive">{money(p.remainingAmount)}</p>
                     <p className="text-xs text-muted-foreground">{money(d.installment_amount)}/mês</p>
                   </div>
                 </div>
@@ -105,7 +107,7 @@ function Page() {
                 { t: "Avalanche", d: "Quita primeiro a de maior juros — paga menos no total.", r: avalanche }].map((s) => (
                 <div key={s.t} className="glass p-4">
                   <div className="flex justify-between items-baseline">
-                    <p className="font-display font-extrabold">{s.t}</p>
+                    <p className="font-display">{s.t}</p>
                     <p className="text-primary font-bold">{monthLabel(now + s.r.months - 1, true)}</p>
                   </div>
                   <p className="text-xs text-muted-foreground mb-2">{s.d}</p>

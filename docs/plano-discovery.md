@@ -107,6 +107,7 @@ Simulações ficam separadas dos dados reais, como já previsto.
 | 5 | Dashboard Missão | Revisão visual em desktop e celular |
 | 6 | Simulador com plano (0010) | Comparação com cálculo manual |
 | 7 | Importação de extrato (OFX/CSV) | Importação de um mês real |
+| 8 | Lançamento por WhatsApp, em texto e áudio (seção 12) | Áudio real de um gasto vira lançamento correto |
 | Depois | Open Finance, se você quiser | Contrato com agregador |
 
 Cada fase termina com build, testes e uma revisão no ambiente publicado, e um relatório do que não foi testado.
@@ -148,3 +149,66 @@ P7	Textos dos Termos de Uso e da Política de Privacidade: Pode deixar que depoi
 - **Membros da família com login (P6): implementado (migração 10).** `user_id` continua sendo o tenant (UID do titular). `current_tenant()` devolve a família do usuário logado ou ele mesmo, e todas as políticas usam esse valor. O titular gera convite por e-mail (válido 7 dias); quem não tem conta vai do link direto ao cadastro e entra na família ao confirmar o e-mail (migração 12); quem já tem conta faz login e aceita em `/convite`, pela função `accept_invitation`. Regras: quem já tem membros não pode entrar em outra família; membro não convida; o titular remove membros a qualquer momento. Ao aceitar, os dados que o convidado tinha na conta própria são apagados em definitivo (decisão do responsável, migração 11); perfil e configurações ficam, e a tela pede confirmação.
 - **Parcelas no cartão: implementado.** A fatura soma lançamentos e compromissos ligados ao cartão; o 1º vencimento é o da fatura da primeira parcela.
 - **Status dos itens de cartão: implementado.** Compras, parcelas e assinaturas no cartão vencem com a fatura e ficam pagas quando ela é paga. O caixa sai no mês do vencimento ou do pagamento.
+
+## 12. Lançar gastos pelo WhatsApp (planejado, não implementado)
+
+**Objetivo:** no mercado, mandar um áudio ou texto ("gastei 87 e 90 na feira, no débito do Itaú") e o gasto aparecer certo no Discovery.
+
+### Como a pessoa usa
+
+1. Em Mais → Configurações, toca em "Conectar WhatsApp" e envia o código que aparece para o número do Discovery. Só depois disso o número é aceito.
+2. Manda áudio ou texto. O Discovery responde: "Feira, R$ 87,90, Supermercado, Itaú, hoje. Lançado. Responda *desfazer* se errei."
+3. Se faltar o valor, ou a conta for ambígua, ele pergunta só isso antes de gravar.
+4. Também entende "desfazer", "foi no cartão", "era 78" e "quanto ainda posso gastar no mercado?".
+
+### Caminho da mensagem
+
+| Etapa | O que faz |
+|---|---|
+| Receber | `POST /api/whatsapp` no servidor do Discovery. Confere a assinatura `X-Hub-Signature-256` e responde na hora; o resto roda em seguida |
+| Identificar | encontra a pessoa e a família pelo contato conectado. Contato desconhecido recebe só a instrução de conexão |
+| Transcrever | baixa o áudio, transcreve em português e apaga o arquivo |
+| Entender | um modelo de linguagem devolve dados estruturados: valor, descrição, data, parcelas, conta ou cartão e categoria, escolhidos entre os cadastrados na família |
+| Conferir | regras do app, sem modelo: valor maior que zero, conta e categoria da própria família, data válida. Dúvida vira pergunta |
+| Gravar | mesma regra do lançamento rápido: conta sai paga; cartão entra na fatura; parcelado vira compromisso |
+| Responder | confirma o que gravou e quanto resta no envelope |
+
+### Banco (migração futura)
+
+- `whatsapp_links`: contato conectado, pessoa, família, data e código de confirmação com validade curta.
+- `whatsapp_messages`: identificador único da mensagem (a mesma entregue duas vezes não duplica o gasto), texto, resultado e o lançamento criado (permite desfazer).
+- As duas com `user_id`, RLS e políticas, como as demais.
+- O contato deve ser guardado pelo identificador de usuário da Meta além do telefone: quem usa nome de usuário pode chegar sem número.
+
+### Segurança e privacidade
+
+- Token da Meta, segredo do app e chaves de transcrição e do modelo só no servidor, nunca em `VITE_*`.
+- O servidor passa a gravar em nome da pessoa. Proposta: função no banco que recebe a família já identificada e só insere lançamento, em vez de liberar acesso geral.
+- O modelo recebe apenas a frase e os nomes de contas e categorias. Não recebe saldos nem CPF.
+- Áudio e texto passam por fornecedores externos: a Política de Privacidade precisa dizer isso, e a conexão pede consentimento.
+
+### Custos e regras da Meta (documentação consultada em 30/12/2026)
+
+- O app só responde a quem escreveu nas últimas 24 horas. Avisar antes de a pessoa escrever exige modelo de mensagem aprovado.
+- Desde 01/10/2026 a Meta cobra por resposta entregue, inclusive nessas conversas, e exige forma de pagamento cadastrada. Conferir a tabela do Brasil antes de fechar o preço do plano. Fonte: <https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing>
+- Assistentes de IA de uso geral têm regras e preços próprios. O Discovery é um serviço financeiro que usa IA para lançar gastos; confirmar o enquadramento com a Meta antes de vender. Fonte: <https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/ai-providers>
+- Transcrição e modelo são cobrados à parte pelos fornecedores.
+
+### Decisões que faltam
+
+| # | Decisão | Proposta |
+|---|---|---|
+| W1 | API oficial da Meta ou serviço não oficial | oficial: o não oficial arrisca bloqueio do número, ruim para um produto vendido |
+| W2 | Número do Discovery | um número novo, só para isso |
+| W3 | Gravar direto ou confirmar antes | gravar direto quando estiver claro, com *desfazer*; perguntar quando faltar algo |
+| W4 | Fornecedor de transcrição e modelo | comparar com 30 áudios reais em português, com ruído de mercado |
+| W5 | Membros da família também usam | sim, cada um conecta o próprio número |
+
+### Ordem
+
+1. App publicado no domínio (a Meta precisa de endereço público com HTTPS).
+2. Conexão do número e gasto por **texto**.
+3. **Áudio**.
+4. Correções, desfazer e perguntas sobre envelopes.
+
+Pronto quando: um conjunto de frases e áudios de teste for lançado com valor, conta e categoria certos; mensagem repetida não duplicar; número não conectado não gravar nada; e uma família nunca alcançar dados de outra.

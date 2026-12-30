@@ -37,7 +37,7 @@ function Page() {
 
   return (
     <>
-      <PageHeader eyebrow="Discovery" title="Família" />
+      <PageHeader title="Família" />
       <Panel className="mb-6">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <Stat label="Membros" value={members.length} />
@@ -76,7 +76,7 @@ function Page() {
           addLabel="Nova renda"
           fields={[
             { name: "name", label: "Descrição (ex.: salário)", type: "text", required: true },
-            { name: "amount", label: "Valor por recebimento (R$)", type: "number", required: true, min: 0 },
+            { name: "amount", label: "Valor por recebimento (R$)", type: "money", required: true, min: 0 },
             { name: "frequency", label: "Frequência", type: "select", required: true, default: "monthly", options: Object.entries(FREQ).map(([value, label]) => ({ value, label })) },
             { name: "pay_day", label: "Dia previsto de recebimento", type: "int", min: 1 },
             { name: "member_id", label: "Membro", type: "select", options: memberOpts },
@@ -97,7 +97,7 @@ function Page() {
                   {i.in_budget && i.active && incomeAmountInMonth(i, mi) === 0 && " · não recebe neste mês"}
                 </p>
               </div>
-              <p className="font-display font-extrabold text-primary">{money(i.amount)}</p>
+              <p className="font-display text-primary">{money(i.amount)}</p>
             </div>
           )}
         />

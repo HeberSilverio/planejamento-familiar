@@ -4,6 +4,7 @@ import { z } from "zod";
 import { toast } from "sonner";
 import { MailCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { Orbit } from "@/components/app/Orbit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -168,25 +169,21 @@ function AuthPage() {
 
   return (
     <div className="min-h-screen grid lg:grid-cols-2">
-      <div className="kinetic hidden lg:flex flex-col justify-between p-12">
-        <div className="font-display text-2xl font-extrabold tracking-tight">Discovery</div>
+      <div className="hidden lg:flex flex-col justify-between p-12">
+        <div className="text-xl font-medium">Discovery</div>
         <div>
-          <p className="eyebrow text-primary">Planejamento familiar</p>
-          <h1 className="font-display text-5xl font-extrabold italic tracking-tight mt-3 max-w-md">
-            Veja hoje as consequências de amanhã.
-          </h1>
-          <p className="mt-4 text-on-dark/60 max-w-sm">
-            Balanço do mês, meta de investimento, faturas, envelopes e simulações de compra, num só lugar.
-          </p>
+          <h1 className="font-display text-6xl font-extralight tracking-tighter max-w-lg">Veja hoje as consequências de amanhã.</h1>
+          <p className="mt-5 text-muted-foreground max-w-sm">Seu mês, suas faturas e o efeito de cada compra nos próximos anos, num só lugar.</p>
+          <div className="mt-10 max-w-xl" aria-hidden="true"><Orbit value={62} duration={2600} /></div>
         </div>
-        <p className="eyebrow text-on-dark/40">6 meses · 1 ano · 2 anos · 5 anos</p>
+        <span />
       </div>
 
       <div className="flex items-center justify-center p-6">
         {pendingEmail ? (
-          <div className="glass w-full max-w-sm p-8 rise text-center">
+          <div className="glass w-full max-w-sm p-8 text-center">
             <MailCheck className="mx-auto h-10 w-10 text-primary" />
-            <h2 className="font-display text-2xl font-extrabold tracking-tight mt-4">Confirme seu e-mail</h2>
+            <h2 className="font-display text-2xl tracking-tight mt-4">Confirme seu e-mail</h2>
             <p className="mt-3 text-sm text-muted-foreground">
               Enviamos um link de confirmação para <strong>{pendingEmail}</strong>. Depois de confirmar, volte aqui
               para entrar.
@@ -196,8 +193,8 @@ function AuthPage() {
             </Button>
           </div>
         ) : (
-          <form onSubmit={submit} noValidate className="glass w-full max-w-sm p-8 rise">
-            <h2 className="font-display text-2xl font-extrabold tracking-tight">
+          <form onSubmit={submit} noValidate className="glass w-full max-w-sm p-8">
+            <h2 className="font-display text-2xl tracking-tight">
               {mode === "in" ? "Entrar" : "Criar conta"}
             </h2>
             {invite && (

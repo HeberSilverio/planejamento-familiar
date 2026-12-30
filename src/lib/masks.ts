@@ -33,3 +33,15 @@ export function isValidCpf(value: string): boolean {
   }
   return true;
 }
+
+/** Dinheiro digitado da direita para a esquerda: "123456" vira "1.234,56". */
+export function formatMoneyInput(value: number | null): string {
+  return value == null ? "" : value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/** Lê o que foi digitado no campo de dinheiro. Campo vazio, ou apagado até "0,0", vira null. */
+export function parseMoneyInput(text: string): number | null {
+  const digits = onlyDigits(text).slice(0, 12);
+  if (!digits || text.trim() === "0,0") return null;
+  return Number(digits) / 100;
+}

@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Drawer } from "./Drawer";
+import { MoneyInput } from "./MoneyInput";
 import { useTable, useTableMutations } from "@/lib/data/tables";
 import type { TableName } from "@/lib/finance/types";
 import { Panel, Empty } from "./ui";
@@ -13,12 +14,14 @@ import { Panel, Empty } from "./ui";
 export type Field = {
   name: string;
   label: string;
-  type: "text" | "number" | "date" | "bool" | "select" | "int";
+  type: "text" | "money" | "number" | "date" | "bool" | "select" | "int";
   required?: boolean;
   options?: { value: string; label: string }[];
   default?: unknown;
   hint?: string;
   min?: number;
+  /** Dinheiro que pode ser negativo (saldo de conta). */
+  allowNegative?: boolean;
 };
 
 type AnyRow = Record<string, unknown> & { id: string };
@@ -112,14 +115,9 @@ export function RecordDialog({
   title?: string;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="font-display font-extrabold">{title ?? (initial ? "Editar" : "Adicionar")}</DialogTitle>
-        </DialogHeader>
-        {open && <RecordForm key={String(initial?.["id"] ?? "new")} fields={fields} initial={initial} onSubmit={onSubmit} />}
-      </DialogContent>
-    </Dialog>
+    <Drawer open={open} onOpenChange={onOpenChange} title={title ?? (initial ? "Editar" : "Adicionar")}>
+      {open && <RecordForm key={String(initial?.["id"] ?? "new")} fields={fields} initial={initial} onSubmit={onSubmit} />}
+    </Drawer>
   );
 }
 
@@ -144,7 +142,7 @@ function RecordForm({ fields, initial, onSubmit }: { fields: Field[]; initial: R
       const raw = values[f.name];
       const empty = raw === "" || raw == null;
       if (f.required && empty) { errs[f.name] = "Obrigatório"; continue; }
-      if (f.type === "number" || f.type === "int") {
+      if (f.type === "money" || f.type === "number" || f.type === "int") {
         if (empty) { out[f.name] = null; continue; }
         const num = Number(String(raw).replace(",", "."));
         if (Number.isNaN(num)) { errs[f.name] = "Número inválido"; continue; }
@@ -159,7 +157,7 @@ function RecordForm({ fields, initial, onSubmit }: { fields: Field[]; initial: R
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setBusy(true);
-    try { await onSubmit(out); } finally { setBusy(false); }
+    try { await onSubmit(out); } catch { /* o erro já aparece no aviso */ } finally { setBusy(false); }
   }
 
   return (
@@ -184,6 +182,9 @@ function RecordForm({ fields, initial, onSubmit }: { fields: Field[]; initial: R
                   <option value="">—</option>
                   {f.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
+              ) : f.type === "money" ? (
+                <MoneyInput id={f.name} allowNegative={f.allowNegative ?? false}
+                  value={values[f.name] === "" || values[f.name] == null ? null : Number(values[f.name])} onChange={(v) => set(f.name, v)} />
               ) : (
                 <Input
                   id={f.name}
@@ -199,9 +200,7 @@ function RecordForm({ fields, initial, onSubmit }: { fields: Field[]; initial: R
           {errors[f.name] && <p className="text-xs text-destructive">{errors[f.name]}</p>}
         </div>
       ))}
-      <DialogFooter>
-        <Button type="submit" variant="kinetic" disabled={busy}>Salvar</Button>
-      </DialogFooter>
+      <Button type="submit" size="lg" className="w-full" disabled={busy}>Salvar</Button>
     </form>
   );
 }

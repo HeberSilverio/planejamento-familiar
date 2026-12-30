@@ -1,38 +1,36 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
+import { ChevronLeft, ChevronRight, Eye, EyeOff, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Empty } from "@/components/app/ui";
+import { Empty, PageHeader, ProgressBar } from "@/components/app/ui";
 import { BorrowForm, useEnvelopeCategories, useEnvelopeLoans } from "@/components/app/Envelopes";
+import { Maneuvers } from "@/components/app/PaymentLists";
+import { Orbit } from "@/components/app/Orbit";
+import { QuickEntry } from "@/components/app/QuickEntry";
+import { Segmented } from "@/components/app/Segmented";
 import { useFinance } from "@/lib/data/useFinance";
 import { useTable, useTableMutations } from "@/lib/data/tables";
 import {
   FRONTS, blackBox, calculateAccountBalances, calculateCardInvoices, calculateEnvelopes, calculateMonthlyBalance,
-  cardLimitUsage, currentMonthIndex, dailyAverage, expectedBills, frontSummary, invoicePaymentsForBalance,
-  missionProbability, pendingReimbursements, todaySaoPaulo, topExpenses, daysBetween, type BillStatus,
+  cardLimitUsage, currentMonthIndex, dailyAverage, frontSummary, invoicePaymentsForBalance,
+  missionProbability, pendingReimbursements, todaySaoPaulo, topExpenses,
 } from "@/lib/finance/engine";
 import type { Account } from "@/lib/finance/types";
 import { dateBR, money } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 type Paid = { id: string; credit_card_id: string; reference_month: string; paid_on: string | null; account_id: string | null };
 type Transfer = { id: string; from_account_id: string | null; to_account_id: string | null; amount: number; date: string };
 
 const shortMoney = (v: number) => v.toLocaleString("pt-BR", { notation: "compact", maximumFractionDigits: 1 });
-
 const HIDE_KEY = "discovery:ocultar-valores";
-const BILL_LABEL: Record<BillStatus, [string, string]> = {
-  paid: ["✓ Pago", "ok"], card: ["Na fatura", ""], overdue: ["✕ Não encontrado", "no"], upcoming: ["! A vencer", "soon"],
-};
+const FRONT_OPTIONS = [{ value: "all", label: "Tudo" }, ...FRONTS];
 
-/** Valor em dinheiro: some quando o usuário oculta os valores. */
+/** Valor em dinheiro: fica borrado quando o usuário oculta os valores. */
 const V = ({ children }: { children: ReactNode }) => <span className="v">{children}</span>;
 
-function Section({ id, title, note, children }: { id: string; title: string; note?: ReactNode; children: ReactNode }) {
-  return (
-    <section id={id}>
-      <div className="m-head"><h2>{title}</h2>{note && <p>{note}</p>}</div>
-      {children}
-    </section>
-  );
+function Block({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
+  return <section><div className="block-title"><h2>{title}</h2>{note && <p>{note}</p>}</div>{children}</section>;
 }
 
 export function MissionDashboard() {
@@ -40,18 +38,20 @@ export function MissionDashboard() {
   const cats = useEnvelopeCategories();
   const loans = useEnvelopeLoans();
   const loanMutations = useTableMutations("envelope_loans");
-  const accounts = useTable<Account>("accounts").data ?? [];
+  const accountsQuery = useTable<Account>("accounts");
+  const accounts = accountsQuery.data ?? [];
   const paid = useTable<Paid>("card_invoices").data ?? [];
   const transfers = useTable<Transfer>("transfers", "date").data ?? [];
+  const counter = useRef<HTMLElement>(null);
 
   const curMi = currentMonthIndex();
   const [mi, setMi] = useState(curMi);
   const [front, setFront] = useState("all");
+  const [entry, setEntry] = useState(false);
   const [hidden, setHidden] = useState(() => typeof window !== "undefined" && localStorage.getItem(HIDE_KEY) === "1");
-
   const months = useMemo(() => [5, 4, 3, 2, 1, 0].map((d) => calculateMonthlyBalance(data, mi - d, [], curMi)), [data, mi, curMi]);
 
-  if (isLoading) return <Empty>Carregando…</Empty>;
+  if (isLoading || accountsQuery.isLoading) return <><PageHeader title="Missão" /><Empty>Carregando…</Empty></>;
 
   const month = months[5]!;
   const previous = months[4]!;
@@ -68,15 +68,14 @@ export function MissionDashboard() {
   const sources = envelopes.filter((e) => e.categoryId && e.available > 0);
   const monthLoans = loans.filter((l) => l.month_key === month.key);
   const catName = (id: string | null | undefined) => cats.find((c) => c.id === id)?.name ?? "Sem categoria";
-  const byCategory = envelopes
-    .map((e) => {
-      const spent = front === "all" ? e.spent : view.items
-        .filter((i) => i.group === "expense" && (i.categoryId ?? null) === e.categoryId)
-        .reduce((s, i) => s + i.amount, 0);
-      return { ...e, shown: spent };
-    })
+  const tanks = envelopes
+    .map((e) => ({
+      ...e,
+      shown: front === "all" ? e.spent : view.items.filter((i) => i.group === "expense" && (i.categoryId ?? null) === e.categoryId).reduce((s, i) => s + i.amount, 0),
+    }))
     .filter((e) => e.shown > 0 || (front === "all" && e.limit > 0))
     .sort((a, b) => b.shown - a.shown);
+  const planned = envelopes.some((e) => e.limit > 0);
 
   const cards = data.cards ?? [];
   const invoices = calculateCardInvoices(cards, data.transactions, data.commitments);
@@ -84,17 +83,19 @@ export function MissionDashboard() {
   const active = accounts.filter((a) => !a.archived);
   const cash = active.filter((a) => a.kind !== "investimento").reduce((s, a) => s + (balances.get(a.id) ?? 0), 0);
   const limits = cardLimitUsage(cards, data.transactions, data.commitments, paid);
-  const openInvoices = invoices
-    .filter((inv) => !paid.some((p) => p.credit_card_id === inv.creditCardId && p.reference_month === inv.month && p.paid_on))
-    .sort((a, b) => a.due.localeCompare(b.due))
-    .slice(0, 6);
   const sourceName = (accountId?: string | null, cardId?: string | null) =>
-    cards.find((c) => c.id === cardId)?.name ?? accounts.find((a) => a.id === accountId)?.name ?? "Sem conta";
-  const bills = expectedBills(view.items, today);
+    cards.find((c) => c.id === cardId)?.name ?? accounts.find((a) => a.id === accountId)?.name;
   const box = blackBox({ month, transactions: data.transactions, accounts, transfers, cards, today });
-  const lastDate = data.transactions.map((t) => t.date).filter((d) => d <= today).sort().at(-1);
-  const empty = data.incomes.length === 0 && data.transactions.length === 0 && accounts.length === 0 && data.commitments.length === 0 && data.recurring.length === 0;
-  const frontLabel = (value: string | null | undefined) => FRONTS.find((f) => f.value === value)?.label;
+  const reimbursable = pendingReimbursements(data.transactions);
+
+  // Quem chegou por convite pode abrir uma família ainda sem dados: a tela mostra o caminho.
+  const steps = [
+    { done: data.incomes.length > 0, title: "Diga quanto entra", text: "A renda define o combustível do mês e a meta de guardar.", to: "/familia" as const, action: "Cadastrar renda" },
+    { done: accounts.length > 0, title: "Cadastre uma conta", text: "Com o saldo de hoje, o Discovery calcula os próximos.", to: "/financeiro" as const, action: "Cadastrar conta" },
+    { done: data.transactions.length > 0, title: "Registre o primeiro gasto", text: "Leva poucos segundos e mostra onde o dinheiro queima.", to: null, action: "Lançar gasto" },
+  ];
+  const starting = steps.some((s) => !s.done);
+  const noData = data.incomes.length === 0 && accounts.length === 0 && data.transactions.length === 0 && data.recurring.length === 0;
 
   function toggleHidden() {
     localStorage.setItem(HIDE_KEY, hidden ? "0" : "1");
@@ -102,216 +103,148 @@ export function MissionDashboard() {
   }
 
   return (
-    <div className={hidden ? "mission hide" : "mission"}>
-      <nav aria-label="Seções da missão">
-        {[["tele", "Telemetria"], ["queima", "Nível de queima"], ["onde", "Onde o combustível queima"], ["casco", "Maiores impactos"],
-          ["comb", "Combustível restante"], ["frentes", "Frentes"], ["faturas", "Faturas"], ["preta", "Caixa-preta"]].map(([id, label]) => (
-          <a key={id} href={`#${id}`}>{label}</a>
-        ))}
-      </nav>
-      <div className="m-filters">
-        <label>Mês
-          <select value={mi} onChange={(e) => setMi(Number(e.target.value))}>
-            {Array.from({ length: 18 }, (_, i) => curMi + 5 - i).map((v) => (
-              <option key={v} value={v}>{calculateMonthlyBalance(data, v, [], curMi).fullLabel}</option>
-            ))}
-          </select>
-        </label>
-        <label>Frente
-          <select value={front} onChange={(e) => setFront(e.target.value)}>
-            <option value="all">Tudo da família</option>
-            {FRONTS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
-          </select>
-        </label>
-        <button type="button" onClick={toggleHidden} aria-pressed={hidden}>{hidden ? "Mostrar valores" : "Ocultar valores"}</button>
-        <div className="upd">{lastDate ? <><b>dados até {dateBR(lastDate).slice(0, 5)}</b><br />Último lançamento registrado</> : "Sem lançamentos"}</div>
-      </div>
-
-      {empty ? (
-        <div className="blank">
-          <b>Sua missão ainda não começou.</b><br />
-          Cadastre uma fonte de renda, uma conta e o primeiro lançamento para ver a telemetria.<br /><br />
-          <Button asChild><Link to="/financeiro">Começar pelo Financeiro</Link></Button>
+    <div className={hidden ? "hide-values" : undefined}>
+      <PageHeader title="Missão">
+        <Segmented label="Frente" options={FRONT_OPTIONS} value={front} onChange={setFront} />
+        <div className="stepper">
+          <button type="button" className="press" aria-label="Mês anterior" onClick={() => setMi(mi - 1)}><ChevronLeft className="size-4" /></button>
+          <b>{month.fullLabel}</b>
+          <button type="button" className="press" aria-label="Próximo mês" onClick={() => setMi(mi + 1)}><ChevronRight className="size-4" /></button>
         </div>
-      ) : (
-        <>
-          <Section id="tele" title="Telemetria" note={`Comparado com ${previous.fullLabel.toLowerCase()}.`}>
-            <div className="tele">
-              <div>
-                <div className="lbl">Probabilidade de chegar a Marte</div>
-                <div className="big v">{probability ?? "—"}<span>%</span></div>
-                <p>
-                  {probability === null
-                    ? "Cadastre a renda da família para calcular a meta de guardar do mês."
-                    : <>Você já separou <b><V>{money(month.countedInvestment)}</V></b> da meta de <b><V>{money(month.target)}</V></b> para guardar no mês.</>}
-                </p>
-              </div>
-              <svg viewBox="0 0 520 230" role="img" aria-label={`Trajetória Terra a Marte: ${probability ?? 0} por cento do caminho`}>
-                <path d="M40 190 C 120 -20, 400 -20, 480 190" fill="none" stroke="#1b2a4a" strokeWidth="2" strokeDasharray="2 7" />
-                <path d="M40 190 C 120 -20, 400 -20, 480 190" pathLength={100} strokeDasharray={`${probability ?? 0} 100`} fill="none" stroke="#3987e5" strokeWidth="2" />
-                <circle cx="40" cy="190" r="14" fill="#10305c" stroke="#3987e5" />
-                <circle cx="480" cy="190" r="9" fill="#3a1710" stroke="#c4664a" />
-                <text x="40" y="222" fill="#93a3c4" fontSize="12" textAnchor="middle">Terra</text>
-                <text x="480" y="222" fill="#93a3c4" fontSize="12" textAnchor="middle">Marte</text>
-              </svg>
-            </div>
-            <div className="m-grid">
-              <div className="m-card"><div className="lbl">Receita</div><div className="val">{noIncome ? "—" : <V>{money(view.income)}</V>}</div>
-                {noIncome && <div className="sm">sem receita nesta frente</div>}</div>
-              <div className="m-card"><div className="lbl">Gasto</div><div className="val"><V>{money(view.expense)}</V></div>
-                <div className="sm">{change === null ? "sem mês anterior para comparar" : `${change > 0 ? "▲" : change < 0 ? "▼" : "="} ${Math.abs(change)}% sobre o mês anterior`}</div></div>
-              <div className="m-card"><div className="lbl">Resultado</div><div className="val">{noIncome ? "—" : <V>{money(view.result)}</V>}</div>
-                {noIncome
-                  ? <div className="sm">só faz sentido com receita na frente</div>
-                  : <div className={view.result < 0 ? "sm crit" : "sm good"}>{view.result < 0 ? "✕ Negativo" : "✓ Positivo"}{front === "all" && " · após investimentos"}</div>}</div>
-              <div className="m-card"><div className="lbl">Média diária</div><div className="val"><V>{money(dailyAverage(view.items, month.key, today))}</V></div>
-                <div className="sm">sem contas fixas e parcelas</div></div>
-            </div>
-          </Section>
+        <Button variant="outline" size="icon" aria-pressed={hidden} aria-label={hidden ? "Mostrar valores" : "Ocultar valores"} onClick={toggleHidden}>{hidden ? <EyeOff /> : <Eye />}</Button>
+        <Button onClick={() => setEntry(true)}><Plus /> Lançar</Button>
+      </PageHeader>
+      <QuickEntry open={entry} onOpenChange={setEntry} />
 
-          <Section id="queima" title="Nível de queima" note="Gasto de cada mês, em reais. Passe o mouse para ver o valor exato.">
-            <div className="bars">
-              {burn.map((b, i) => (
-                <div key={b.key} className={i === 5 ? "col cur" : "col"} title={hidden ? b.full : `${b.full}: ${money(b.value)}`}>
-                  <span className="sm v">{shortMoney(b.value)}</span>
-                  <i style={{ height: `${Math.round((b.value / burnMax) * 170)}px` }} />
-                </div>
-              ))}
-            </div>
-            <div className="months">{burn.map((b) => <span key={b.key}>{b.label}</span>)}</div>
-          </Section>
+      <div className="space-y-16">
+        <section className="hero">
+          <div>
+            <p className="text-sm text-muted-foreground">{noData ? "Sua missão começa aqui" : "Caminho até Marte neste mês"}</p>
+            <p className="big">{probability === null ? "—" : <><span ref={counter}>0</span><sup>%</sup></>}</p>
+            <p className="mt-4 max-w-sm text-muted-foreground">
+              {probability === null
+                ? "Cadastre a renda da família para calcular quanto guardar por mês."
+                : <>Vocês separaram <b className="font-medium text-foreground"><V>{money(month.countedInvestment)}</V></b> dos <b className="font-medium text-foreground"><V>{money(month.target)}</V></b> da meta de guardar.{" "}
+                  {month.countedInvestment === 0 && <Link to="/investimentos" className="text-primary underline-offset-4 hover:underline">Registrar um aporte</Link>}</>}
+            </p>
+          </div>
+          <Orbit value={probability ?? 0} counter={counter} />
+        </section>
 
-          <Section id="onde" title="Onde o combustível queima"
-            note={monthLoans.length > 0
-              ? <span className="crit">{monthLoans.length} {monthLoans.length === 1 ? "empréstimo" : "empréstimos"} neste mês: o planejamento não está sendo respeitado.</span>
-              : "Cada categoria é um envelope."}>
-            {byCategory.length === 0 && <p className="sm">Nenhum gasto neste mês.</p>}
-            <div className="m-grid">
-              {byCategory.map((e) => {
-                const share = view.expense > 0 ? Math.round((e.shown / view.expense) * 100) : 0;
-                const envelope = front === "all" && e.limit > 0;
-                return (
-                  <div key={e.categoryId ?? "none"} className="m-card">
-                    <div>{e.name}</div>
-                    <div className="val"><V>{money(e.shown)}</V></div>
-                    <div className="meter"><i className={envelope && e.status === "estourado" ? "crit" : envelope && e.status === "acabando" ? "warn" : ""} style={{ width: `${Math.min(100, envelope ? e.usedPct : share)}%` }} /></div>
-                    <div className="sm">
-                      {envelope && e.status === "estourado" ? <><span className="crit">✕ Estourou</span> <V>{money(-e.available)}</V></>
-                        : <>{envelope && e.status === "acabando" && <span className="warnc">! Acabando · </span>}{share}% do gasto{envelope && <> · resta <V>{money(e.available)}</V></>}</>}
-                    </div>
-                    {envelope && e.categoryId && e.status === "estourado" && <BorrowForm target={e} sources={sources} monthKey={month.key} />}
-                  </div>
-                );
-              })}
-            </div>
-            {monthLoans.map((l) => (
-              <div key={l.id} className="row">
-                <span><b>{catName(l.to_category_id)}</b> pegou <V>{money(Number(l.amount))}</V> de <b>{catName(l.from_category_id)}</b></span>
-                <button type="button" onClick={() => loanMutations.remove.mutate(l.id)}>Desfazer</button>
-              </div>
+        {starting && (
+          <ol className="grid gap-px overflow-hidden rounded-[18px] border border-border bg-border md:grid-cols-3">
+            {steps.map((s, i) => (
+              <li key={s.title} className="bg-background p-6">
+                <p className="font-display text-3xl text-muted-foreground">{s.done ? "✓" : i + 1}</p>
+                <p className="mt-3 font-medium">{s.title}</p>
+                <p className="mt-1 mb-4 text-sm text-muted-foreground">{s.done ? "Pronto." : s.text}</p>
+                {!s.done && (s.to ? <Button size="sm" variant="outline" asChild><Link to={s.to}>{s.action}</Link></Button>
+                  : <Button size="sm" onClick={() => setEntry(true)}>{s.action}</Button>)}
+              </li>
             ))}
-          </Section>
+          </ol>
+        )}
 
-          <Section id="casco" title="Maiores impactos no casco" note="Os maiores gastos do mês.">
-            <div className="m-grid">
-              {topExpenses(view.items).map((i, idx) => {
-                const tx = i.source === "transaction" ? data.transactions.find((t) => t.id === i.refId) : undefined;
-                return (
-                  <div key={idx} className="m-card">
-                    <div className="sm">{i.dueDate ? dateBR(i.dueDate).slice(0, 5) : "—"}{frontLabel(i.front) && <span className="tag right">{frontLabel(i.front)}</span>}</div>
-                    <div className="val"><V>{money(i.amount)}</V></div>
-                    <div>{i.label}</div>
-                    <div className="sm">{catName(i.categoryId)}{(tx || i.cardId) && ` · ${sourceName(tx?.account_id, i.cardId)}`}</div>
-                  </div>
-                );
-              })}
-            </div>
-          </Section>
+        {!noData && (
+          <>
+            <section className="strip" aria-label="Telemetria">
+              <div><span>Receita</span><b>{noIncome ? "—" : <V>{money(view.income)}</V>}</b><small>{noIncome ? "sem receita nesta frente" : "prevista no mês"}</small></div>
+              <div><span>Gasto</span><b><V>{money(view.expense)}</V></b><small>{change === null ? "sem mês anterior para comparar" : `${change > 0 ? "▲" : change < 0 ? "▼" : "="} ${Math.abs(change)}% sobre ${previous.label}`}</small></div>
+              <div><span>Resultado</span><b>{noIncome ? "—" : <V>{money(view.result)}</V>}</b>
+                <small className={noIncome ? "" : view.result < 0 ? "!text-destructive" : "!text-good"}>{noIncome ? "depende de receita na frente" : view.result < 0 ? "✕ falta dinheiro" : front === "all" ? "✓ depois de investir" : "✓ positivo"}</small></div>
+              <div><span>Média por dia</span><b><V>{money(dailyAverage(view.items, month.key, today))}</V></b><small>sem fixas e parcelas</small></div>
+            </section>
 
-          <Section id="comb" title="Combustível restante" note="Saldo calculado das contas hoje e limite usado dos cartões.">
-            {active.length === 0 && limits.length === 0 && <p className="sm">Cadastre contas e cartões no Financeiro.</p>}
-            <div className="m-grid">
-              {active.length > 0 && (
-                <div className="m-card wide"><div className="lbl">Dinheiro disponível</div><div className="val"><V>{money(cash)}</V></div><div className="sm">Soma das contas, sem os investimentos</div></div>
-              )}
-              {active.map((a) => (
-                <div key={a.id} className="m-card"><div className="lbl">{a.name}</div><div className="val"><V>{money(balances.get(a.id) ?? 0)}</V></div></div>
-              ))}
-              {limits.map((c) => (
-                <div key={c.id} className="m-card wide">
-                  <div>{c.name}<span className="tag right">Cartão</span></div>
-                  <div className="val">{c.limit > 0 ? `${c.pct}%` : "—"}</div>
-                  <div className="meter"><i className={c.pct >= 100 ? "crit" : c.pct >= 85 ? "warn" : ""} style={{ width: `${Math.min(100, c.pct)}%` }} /></div>
-                  <div className="sm"><V>{money(c.used)}</V> {c.limit > 0 ? <>de <V>{money(c.limit)}</V> do limite</> : "em aberto (sem limite cadastrado)"}</div>
-                </div>
-              ))}
-            </div>
-          </Section>
-
-          <Section id="frentes" title="Frentes da missão" note="Escolha uma frente para filtrar o painel.">
-            <div className="m-grid">
-              {FRONTS.map((f) => {
-                const s = frontSummary(month, f.value);
-                return (
-                  <button type="button" key={f.value} className={front === f.value ? "m-card on" : "m-card"} onClick={() => setFront(front === f.value ? "all" : f.value)}>
-                    <b>{f.label}</b>
-                    <div className="sm">
-                      Gasto <V>{money(s.expense)}</V>
-                      {s.income > 0 && <> · resultado <V>{money(s.result)}</V></>}
-                      {f.value === "reembolsavel" && <><br />A receber <V>{money(pendingReimbursements(data.transactions))}</V></>}
+            <div className="split">
+              <Block title="Próximas manobras" note="Atrasadas e dos próximos 30 dias"><Maneuvers data={data} front={front} /></Block>
+              <Block title="Combustível restante">
+                <p className="font-display text-5xl"><V>{money(cash)}</V></p>
+                <p className="mt-1 mb-4 text-sm text-muted-foreground">Nas contas hoje, sem investimentos</p>
+                {active.map((a) => (
+                  <div key={a.id} className="line"><span className="grow">{a.name}</span><V>{money(balances.get(a.id) ?? 0)}</V></div>
+                ))}
+                {active.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma conta cadastrada.</p>}
+                <div className="mt-6 space-y-4">
+                  {limits.map((c) => (
+                    <div key={c.id} className="card-face">
+                      <div className="flex justify-between"><span>{c.name}</span><span className="text-sm text-muted-foreground">{c.limit > 0 ? `${c.pct}% usado` : "sem limite"}</span></div>
+                      <div>
+                        <p className="font-display text-2xl"><V>{money(c.used)}</V></p>
+                        <ProgressBar className="my-2" value={c.pct} tone={c.pct >= 100 ? "destructive" : c.pct >= 85 ? "warn" : "primary"} />
+                        <p className="text-sm text-muted-foreground">{c.limit > 0 ? <>de <V>{money(c.limit)}</V> de limite</> : "em faturas abertas"}</p>
+                      </div>
                     </div>
-                  </button>
-                );
-              })}
+                  ))}
+                </div>
+              </Block>
             </div>
-            <h3>Recorrentes esperados</h3>
-            {bills.length === 0 && <p className="sm">Nenhuma conta recorrente ou parcela neste mês.</p>}
-            <div className="m-grid bills">
-              {bills.map(({ item, status }, idx) => (
-                <div key={idx} className="m-card">
-                  <b>{item.label}</b> <span className={`tag right ${BILL_LABEL[status][1]}`}>{BILL_LABEL[status][0]}</span>
-                  <div className="sm">
-                    Esperado <V>{money(item.amount)}</V>
-                    {item.dueDate && ` · ${status === "overdue" ? "venceu" : "vence"} ${dateBR(item.dueDate).slice(0, 5)}`}
-                    {item.cardId && ` · ${sourceName(null, item.cardId)}`}
+
+            <Block title="Nível de queima" note="Gasto de cada mês">
+              <div className="bars">
+                {burn.map((b, i) => (
+                  <div key={b.key} data-current={i === 5} title={hidden ? b.full : `${b.full}: ${money(b.value)}`}>
+                    <V>{shortMoney(b.value)}</V>
+                    <i style={{ height: Math.max(2, Math.round((b.value / burnMax) * 165)), animationDelay: `${[0, 40, 75, 115, 150, 195][i]}ms` }} />
                   </div>
-                </div>
-              ))}
-            </div>
-          </Section>
-
-          <Section id="faturas" title="Faturas" note="Próximas faturas em aberto.">
-            {openInvoices.length === 0 && <p className="sm">Nenhuma fatura em aberto.</p>}
-            {openInvoices.map((inv) => {
-              const days = daysBetween(today, inv.due);
-              return (
-                <div key={`${inv.creditCardId}-${inv.month}`} className="row">
-                  <span>{sourceName(null, inv.creditCardId)} · vence {dateBR(inv.due)}</span>
-                  <span>
-                    <span className={`tag ${inv.due < today ? "no" : days <= 14 ? "soon" : ""}`}>
-                      {inv.due < today ? "✕ Vencida" : days <= 14 ? `! Vence em ${days} dias` : "Em aberto"}
-                    </span>{" "}
-                    <b><V>{money(inv.total)}</V></b>
-                  </span>
-                </div>
-              );
-            })}
-          </Section>
-
-          <Section id="preta" title="Caixa-preta" note="O que pode estar deixando a telemetria incompleta.">
-            <div className="two">
-              <div><b>Achados do mês</b>
-                {box.findings.length === 0 && <div className="row">Nenhum achado neste mês.</div>}
-                {box.findings.map((f) => <div key={f} className="row">{f}<Link to="/financeiro" className="sm">ver</Link></div>)}
+                ))}
               </div>
-              <div><b>Lacunas</b>
-                {box.gaps.length === 0 && <div className="row">Nenhuma lacuna conhecida.</div>}
-                {box.gaps.map((g) => <div key={g} className="row">{g}</div>)}
+              <div className="mt-2 grid grid-cols-6 text-center text-xs text-muted-foreground">{burn.map((b) => <span key={b.key}>{b.label}</span>)}</div>
+            </Block>
+
+            <Block title="Onde o combustível queima" note={monthLoans.length > 0
+              ? <span className="text-destructive">Houve empréstimo entre envelopes: o plano do mês não está sendo respeitado.</span>
+              : planned ? "Cada categoria é um tanque com limite" : <Link to="/planejamento" className="text-primary">Definir o limite de cada categoria</Link>}>
+              {tanks.length === 0 && <p className="text-sm text-muted-foreground">Nenhum gasto neste mês.</p>}
+              <div className="grid gap-x-12 gap-y-6 md:grid-cols-2">
+                {tanks.map((e) => {
+                  const share = view.expense > 0 ? Math.round((e.shown / view.expense) * 100) : 0;
+                  const capped = front === "all" && e.limit > 0;
+                  const over = capped && e.status === "estourado";
+                  const near = capped && e.status === "acabando";
+                  return (
+                    <div key={e.categoryId ?? "none"}>
+                      <div className="mb-2 flex justify-between gap-3"><span>{e.name}</span><V>{money(e.shown)}</V></div>
+                      <ProgressBar value={capped ? e.usedPct : share} tone={over ? "destructive" : near ? "warn" : "primary"} />
+                      <p className="mt-1.5 text-xs text-muted-foreground">
+                        {over ? <span className="text-destructive">✕ passou <V>{money(-e.available)}</V> do limite</span>
+                          : <>{near && <span className="text-warn">! acabando, </span>}{capped ? <>resta <V>{money(e.available)}</V> de <V>{money(e.limit)}</V></> : `${share}% do gasto do mês`}</>}
+                      </p>
+                      {over && e.categoryId && <BorrowForm target={e} sources={sources} monthKey={month.key} />}
+                    </div>
+                  );
+                })}
               </div>
+              {monthLoans.length > 0 && <div className="mt-6">{monthLoans.map((l) => (
+                <div key={l.id} className="line text-sm">
+                  <span className="grow">{catName(l.to_category_id)} pegou <V>{money(Number(l.amount))}</V> de {catName(l.from_category_id)}</span>
+                  <Button size="sm" variant="ghost" onClick={() => loanMutations.remove.mutate(l.id)}>Desfazer</Button>
+                </div>
+              ))}</div>}
+            </Block>
+
+            <div className="split">
+              <Block title="Maiores impactos no casco">
+                {topExpenses(view.items).length === 0 && <p className="text-sm text-muted-foreground">Nenhum gasto neste mês.</p>}
+                {topExpenses(view.items).map((i, idx) => {
+                  const tx = i.source === "transaction" ? data.transactions.find((t) => t.id === i.refId) : undefined;
+                  return (
+                    <div key={idx} className="line">
+                      <span className="grow">{i.label}<small>{[i.dueDate && dateBR(i.dueDate).slice(0, 5), catName(i.categoryId), sourceName(tx?.account_id, i.cardId)].filter(Boolean).join(" · ")}</small></span>
+                      <span className="font-display text-lg"><V>{money(i.amount)}</V></span>
+                    </div>
+                  );
+                })}
+              </Block>
+              <Block title="Caixa-preta">
+                {reimbursable > 0 && <div className="line text-sm"><span className="dot" /><span className="grow">A receber de reembolsos: <V>{money(reimbursable)}</V></span></div>}
+                {box.findings.map((f) => <div key={f} className="line text-sm"><span className="dot warn" /><span className="grow">{f}</span><Link to="/financeiro" className="text-primary">Ver</Link></div>)}
+                {box.gaps.map((g) => <div key={g} className="line text-sm"><span className="dot" /><span className="grow">{g}</span></div>)}
+                {box.findings.length + box.gaps.length === 0 && reimbursable === 0 && <div className={cn("line text-sm")}><span className="dot good" />Tudo registrado, nada faltando.</div>}
+              </Block>
             </div>
-          </Section>
-        </>
-      )}
+          </>
+        )}
+      </div>
     </div>
   );
 }

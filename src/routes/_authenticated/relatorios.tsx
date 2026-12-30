@@ -21,7 +21,8 @@ export const Route = createFileRoute("/_authenticated/relatorios")({
   component: Page,
 });
 
-const COLORS = ["var(--primary)", "var(--warn)", "var(--destructive)", "var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
+const COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--chart-6)"];
+const OTHER = "#5b6b8c";
 const tip = { background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 12 };
 
 function Page() {
@@ -40,7 +41,10 @@ function Page() {
     }
     return [...m.entries()].map(([name, value]) => ({ name, value: Math.round(value * 100) / 100 })).sort((a, b) => b.value - a.value);
   };
-  const byCat = group("category_id", categories, "Sem categoria");
+  const allCats = group("category_id", categories, "Sem categoria");
+  // Seis cores distinguíveis; o resto soma em "Demais".
+  const rest = allCats.slice(6);
+  const byCat = rest.length > 1 ? [...allCats.slice(0, 6), { name: "Demais", value: rest.reduce((s, c) => s + c.value, 0) }] : allCats;
   const byMember = group("member_id", members, "Família / sem membro");
 
   const history = useMemo(
@@ -62,8 +66,8 @@ function Page() {
 
   return (
     <>
-      <PageHeader eyebrow="Discovery" title="Relatórios">
-        <select value={mi} onChange={(e) => setMi(Number(e.target.value))} className="glass px-3 py-2 text-sm bg-transparent">
+      <PageHeader title="Relatórios">
+        <select value={mi} onChange={(e) => setMi(Number(e.target.value))} className="h-9 rounded-full border border-input bg-popover px-4 text-sm">
           {Array.from({ length: 12 }, (_, i) => now - i).map((m) => (
             <option key={m} value={m} className="bg-background">{monthLabel(m, true)}</option>
           ))}
@@ -75,7 +79,7 @@ function Page() {
           <Stat label="Gasto no mês" value={money(spent)} tone="destructive" />
           <Stat label="Recebido avulso" value={money(earned)} tone="primary" />
           <Stat label="Lançamentos" value={monthTx.length} />
-          <Stat label="Mês anterior (atual)" value={mi === now ? money(prev) : "—"} />
+          <Stat label="Gasto no mês anterior" value={mi === now ? money(prev) : "—"} />
         </div>
       </Panel>
 
@@ -86,8 +90,8 @@ function Page() {
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
-                    <Pie data={byCat} dataKey="value" nameKey="name" innerRadius={55} outerRadius={95} paddingAngle={2}>
-                      {byCat.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
+                    <Pie data={byCat} dataKey="value" nameKey="name" innerRadius={55} outerRadius={95} paddingAngle={2} stroke="none">
+                      {byCat.map((_, i) => <Cell key={i} fill={COLORS[i] ?? OTHER} />)}
                     </Pie>
                     <Tooltip formatter={(v: number) => money(v)} contentStyle={tip} />
                   </PieChart>
@@ -96,7 +100,7 @@ function Page() {
               <ul className="space-y-2 mt-2">
                 {byCat.map((c, i) => (
                   <li key={c.name} className="flex justify-between text-sm">
-                    <span className="flex items-center gap-2"><span className="w-3 h-3 rounded-full" style={{ background: COLORS[i % COLORS.length] }} />{c.name}</span>
+                    <span className="flex items-center gap-2"><span className="w-3 h-3 rounded-full" style={{ background: COLORS[i] ?? OTHER }} />{c.name}</span>
                     <span className="font-semibold">{money(c.value)} <span className="text-muted-foreground">({spent ? Math.round((c.value / spent) * 100) : 0}%)</span></span>
                   </li>
                 ))}
@@ -110,11 +114,11 @@ function Page() {
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={byMember} layout="vertical" margin={{ left: 20 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                  <CartesianGrid stroke="var(--border)" />
                   <XAxis type="number" stroke="var(--muted-foreground)" fontSize={12} tickFormatter={compactMoney} />
                   <YAxis type="category" dataKey="name" stroke="var(--muted-foreground)" fontSize={12} width={110} />
                   <Tooltip formatter={(v: number) => money(v)} contentStyle={tip} />
-                  <Bar dataKey="value" name="Gasto" fill="var(--primary)" radius={[0, 4, 4, 0]} />
+                  <Bar dataKey="value" name="Gasto" maxBarSize={28} fill="var(--chart-1)" radius={[0, 4, 4, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -122,17 +126,17 @@ function Page() {
         </Panel>
       </div>
 
-      <Panel title="Evolução dos lançamentos — últimos 12 meses">
+      <Panel title="Últimos 12 meses">
         <div className="h-72">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={history}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+              <CartesianGrid stroke="var(--border)" />
               <XAxis dataKey="mes" stroke="var(--muted-foreground)" fontSize={12} />
               <YAxis stroke="var(--muted-foreground)" fontSize={12} tickFormatter={compactMoney} width={60} />
               <Tooltip formatter={(v: number) => money(v)} contentStyle={tip} />
               <Legend />
-              <Bar dataKey="Receitas" fill="var(--primary)" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="Despesas" fill="var(--destructive)" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="Receitas" fill="var(--chart-1)" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="Despesas" fill="var(--chart-2)" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

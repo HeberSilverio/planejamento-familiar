@@ -51,6 +51,17 @@ Valide sempre com build, testes e a tela real, e diga o que não foi testado.
 - **Planejamento não é saldo bancário.** Projeções e acumulados são apresentados como planejamento.
 - **Simulações nunca alteram dados reais.**
 - **Cada família vê apenas os próprios dados** (RLS por `user_id`).
+- **Guia inicial obrigatório** (`src/lib/setup.ts`, `/onboarding`): abre enquanto faltar membro, renda, conta ou despesa
+  fixa, mesmo com `onboarding_completed_at` preenchido. Sem despesa fixa é declarado em
+  `profiles.custom_fields.sem_despesa_fixa`. Membro convidado não passa pelo guia. Motivo: sem esses dados as telas ficam vazias.
+
+## Interface
+- Tema único espacial, com as cores em `src/styles.css`. Protótipo aprovado em
+  `docs/implementation/anexos/2026-12-30-redesign-premium-telas/`. Gráficos usam `--chart-1` a `--chart-6`, já validadas
+  para daltonismo com a legenda por perto.
+- Menu com 5 destinos: Missão, Lançar, Plano, Simular e Mais. Tela nova entra em um deles, sem item novo no menu.
+- Movimento só com propósito: `transform` e `opacity`, menos de 300 ms (painéis até 400 ms), com `prefers-reduced-motion`.
+- Dinheiro digitado usa `MoneyInput`; formulários abrem em `Drawer`.
 
 Em evolução (ver `docs/plano-discovery.md`): contas com saldo calculado, cartões com fatura pelo fechamento, frentes
 (Pessoal, Casa, PJ, Reembolsável), transferências e pró-labore, empréstimo entre envelopes com alerta, recorrências

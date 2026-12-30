@@ -58,7 +58,7 @@ function Page() {
 
   return (
     <>
-      <PageHeader eyebrow="Discovery" title="Compras planejadas" />
+      <PageHeader title="Compras planejadas" />
       <Panel className="mb-6">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <Stat label="Pode gastar este mês" value={money(safe)} tone="primary" />
@@ -75,7 +75,7 @@ function Page() {
         invalidate={["commitments"]}
         fields={[
           { name: "name", label: "O que comprar", type: "text", required: true },
-          { name: "amount", label: "Valor total (R$)", type: "number", required: true, min: 0 },
+          { name: "amount", label: "Valor total (R$)", type: "money", required: true, min: 0 },
           { name: "installments", label: "Nº de parcelas", type: "int", required: true, min: 1, default: 1 },
           { name: "priority", label: "Prioridade", type: "select", required: true, options: PRIO, default: "2" },
           { name: "target_date", label: "Quando gostaria de comprar", type: "date" },
@@ -92,7 +92,7 @@ function Page() {
                     Prioridade {prioLabel(p.priority)} · {p.installments}x de {money(a.per)}{p.target_date ? ` · desejada em ${dateBR(p.target_date)}` : ""}
                   </p>
                 </div>
-                <p className="font-display font-extrabold">{money(Number(p.amount))}</p>
+                <p className="font-display">{money(Number(p.amount))}</p>
               </div>
               {p.purchased ? <p className="text-xs mt-1">Comprada ✓</p> : (
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">

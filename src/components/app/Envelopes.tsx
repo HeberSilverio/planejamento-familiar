@@ -48,7 +48,7 @@ export function BorrowForm({ target, sources, monthKey }: { target: Envelope; so
         aria-label={`Pegar emprestado para ${target.name}`}
         value={from}
         onChange={(e) => { setFrom(e.target.value); setAmount(""); }}
-        className="h-8 w-full min-w-0 rounded-md border border-input bg-background px-2 text-xs"
+        className="h-8 w-full min-w-0 rounded-md border border-input bg-popover px-2 text-xs"
       >
         <option value="">Pegar emprestado de...</option>
         {sources.map((s) => (
@@ -76,7 +76,7 @@ export function EnvelopeList({ month, compact = false }: { month: MonthResult; c
   const catName = (id: string) => cats.find((c) => c.id === id)?.name ?? "Envelope removido";
   const sources = list.filter((e) => e.categoryId && e.available > 0);
   const total = totalEnvelopePct(cats);
-  if (total <= 0) return <Empty>Defina o % de cada categoria em Planejamento → Envelopes para dividir a renda.</Empty>;
+  if (total <= 0) return <Empty>Defina o % de cada categoria abaixo para dividir a renda.</Empty>;
   const alerts = list.filter((e) => e.status === "acabando" || e.status === "estourado" || e.borrowed > 0);
   const over = alerts.filter((e) => e.status === "estourado");
   const shown = compact ? [...over, ...alerts.filter((e) => !over.includes(e)), ...list.filter((e) => !alerts.includes(e))].slice(0, Math.max(6, over.length)) : list;
@@ -144,16 +144,19 @@ export function EnvelopeConfig({ month }: { month: MonthResult }) {
     setDraft({});
     toast.success("Envelopes salvos");
   };
-  if (cats.length === 0) return <Empty>Cadastre categorias de despesa no Financeiro.</Empty>;
+  if (cats.length === 0) return <Empty>Cadastre categorias de despesa em Mais → Configurações.</Empty>;
   return (
     <div className="space-y-3">
-      <div className="grid sm:grid-cols-2 gap-x-6 gap-y-2">
+      <div className="grid gap-x-12 gap-y-5 md:grid-cols-2">
         {cats.map((c) => (
-          <label key={c.id} className="flex items-center gap-3 text-sm">
-            <span className="flex-1 truncate">{c.name}</span>
-            <Input type="number" min={0} max={100} step="0.5" className="w-20 h-8" value={val(c)} onChange={(e) => setDraft({ ...draft, [c.id]: e.target.value })} />
-            <span className="w-24 text-right font-mono text-xs text-muted-foreground">{money((month.income * (Number(val(c)) || 0)) / 100)}</span>
-          </label>
+          <div key={c.id}>
+            <div className="mb-1.5 flex items-center justify-between gap-3 text-sm">
+              <label htmlFor={`env-${c.id}`} className="truncate">{c.name}</label>
+              <span className="flex items-center gap-2"><span className="text-muted-foreground">{money((month.income * (Number(val(c)) || 0)) / 100)}</span>
+                <Input type="number" min={0} max={100} step="0.5" aria-label={`Percentual de ${c.name}`} className="h-8 w-20" value={val(c)} onChange={(e) => setDraft({ ...draft, [c.id]: e.target.value })} />%</span>
+            </div>
+            <input id={`env-${c.id}`} type="range" min={0} max={100} step={1} value={Number(val(c)) || 0} onChange={(e) => setDraft({ ...draft, [c.id]: e.target.value })} />
+          </div>
         ))}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
@@ -166,33 +169,23 @@ export function EnvelopeConfig({ month }: { month: MonthResult }) {
   );
 }
 
-export function EnvelopePurchaseCheck({ month }: { month: MonthResult }) {
+export function EnvelopePurchaseCheck({ month, value }: { month: MonthResult; value: number }) {
   const cats = useEnvelopeCategories();
-  const [amount, setAmount] = useState("");
-  const value = Number(amount) || 0;
   const loans = useEnvelopeLoans();
   const list = useMemo(() => suggestEnvelopes(calculateEnvelopes(month, cats, undefined, loans), value), [month, cats, loans, value]);
-  if (totalEnvelopePct(cats) <= 0) return <Empty>Defina os percentuais dos envelopes em Planejamento para simular.</Empty>;
+  if (totalEnvelopePct(cats) <= 0) return <p className="text-sm text-muted-foreground">Defina os envelopes em Plano para ver de onde sai.</p>;
+  if (value <= 0) return <p className="text-sm text-muted-foreground">Digite um valor.</p>;
   return (
-    <div className="space-y-3">
-      <label className="text-sm flex items-center gap-3">
-        Valor pretendido (R$)
-        <Input type="number" min={0} className="w-40" value={amount} onChange={(e) => setAmount(e.target.value)} />
-      </label>
-      {value > 0 && (
-        <ul className="space-y-1 text-sm">
-          {list.map((e) => (
-            <li key={e.categoryId} className="flex justify-between gap-3 border-b border-border py-1.5 last:border-0">
-              <span className="truncate">{e.name}</span>
-              <span className="font-mono text-xs text-muted-foreground">tem {money(e.available)}</span>
-              <span className={cn("font-semibold text-xs w-40 text-right", e.fits ? "text-primary" : "text-destructive")}>
-                {e.fits ? `Cabe · sobra ${money(e.after)}` : `Não cabe · falta ${money(-e.after)}`}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {value > 0 && !list.some((e) => e.fits) && <p className="text-sm text-destructive">Nenhum envelope comporta esse valor neste mês.</p>}
-    </div>
+    <>
+      {!list.some((e) => e.fits) && <p className="text-sm text-destructive">Nenhum envelope comporta esse valor neste mês.</p>}
+      <ul className="text-sm">
+        {list.slice(0, 5).map((e) => (
+          <li key={e.categoryId} className="line">
+            <span className="grow">{e.name}<small>tem {money(e.available)}</small></span>
+            <span className={e.fits ? "text-good" : "text-destructive"}>{e.fits ? `✓ sobra ${money(e.after)}` : `✕ falta ${money(-e.after)}`}</span>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }

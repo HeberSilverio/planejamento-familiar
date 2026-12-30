@@ -9,8 +9,8 @@ export const Route = createFileRoute("/_authenticated/gamificacao")({
 function Page() {
   return (
     <>
-      <PageHeader eyebrow="Discovery" title="Gamificação" />
-      <Panel><Empty>Esta tela ainda será construída.</Empty></Panel>
+      <PageHeader title="Gamificação" />
+      <Panel><Empty>Esta tela ainda será construída. Nada do que você cadastra depende dela.</Empty></Panel>
     </>
   );
 }

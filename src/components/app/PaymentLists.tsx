@@ -6,8 +6,9 @@ import { Empty } from "@/components/app/ui";
 import { useTogglePaid } from "@/lib/data/payments";
 import { useOptions } from "@/lib/data/options";
 import { money, dateBR } from "@/lib/format";
-import { todaySaoPaulo, addDays, type DueItem } from "@/lib/finance/engine";
-import type { MonthItem, MonthResult } from "@/lib/finance/types";
+import { PayInvoice } from "@/components/app/PayInvoice";
+import { todaySaoPaulo, addDays, daysBetween, nextManeuvers } from "@/lib/finance/engine";
+import type { FinanceData, MonthItem, MonthResult } from "@/lib/finance/types";
 import { cn } from "@/lib/utils";
 
 function PayButton({ item, paidOn }: { item: MonthItem; paidOn?: string }) {
@@ -15,7 +16,7 @@ function PayButton({ item, paidOn }: { item: MonthItem; paidOn?: string }) {
   if (!item.payType) return null;
   if (item.payType === "invoice") {
     return item.paid ? null : (
-      <Button size="sm" variant="ghost" asChild><Link to="/financeiro">Pagar fatura</Link></Button>
+      <Button size="sm" variant="ghost" asChild><Link to="/financeiro" search={{ aba: "faturas" }}>Pagar fatura</Link></Button>
     );
   }
   return item.paid ? (
@@ -24,7 +25,7 @@ function PayButton({ item, paidOn }: { item: MonthItem; paidOn?: string }) {
     </Button>
   ) : (
     <Button size="sm" variant="outline" disabled={toggle.isPending} onClick={() => toggle.mutate({ item, paid: true, paidOn: paidOn ?? todaySaoPaulo() })}>
-      <Check className="size-3.5" /> Paga
+      <Check className="size-3.5" /> Pagar
     </Button>
   );
 }
@@ -33,53 +34,48 @@ function PayButton({ item, paidOn }: { item: MonthItem; paidOn?: string }) {
 function LatePay({ item }: { item: MonthItem }) {
   const [date, setDate] = useState(todaySaoPaulo());
   return (
-    <span className="flex items-center gap-1">
+    <span className="ml-auto flex items-center gap-1">
       <label className="text-xs text-muted-foreground">
         <span className="sr-only">Data do pagamento</span>
         <input type="date" value={date} max={todaySaoPaulo()} onChange={(e) => setDate(e.target.value)}
-          className="rounded-md border border-input bg-background px-2 py-1 text-xs" title="Data em que foi paga" />
+          className="rounded-md border border-input bg-transparent px-2 py-1 text-xs" title="Data em que foi paga" />
       </label>
       <PayButton item={item} paidOn={date} />
     </span>
   );
 }
 
-function DetailsLink({ item }: { item: MonthItem }) {
-  const to = item.source === "debt" ? "/dividas" : "/financeiro";
-  return <Link to={to} className="text-xs text-muted-foreground hover:text-foreground underline-offset-2 hover:underline">detalhes</Link>;
-}
-
-/** Duas listas: vencidas e que vencem nos próximos 3 dias. */
-export function DueLists({ overdue, soon }: { overdue: DueItem[]; soon: DueItem[] }) {
-  const { members, categories, name } = useOptions();
+/** Contas e faturas a pagar, em ordem de vencimento, com pagamento na própria linha. */
+export function Maneuvers({ data, front = "all", limit = 6 }: { data: FinanceData; front?: string; limit?: number }) {
+  const { members, cards, name } = useOptions();
+  const [all, setAll] = useState(false);
   const today = todaySaoPaulo();
-  const row = (i: DueItem, late: boolean) => (
-    <li key={`${i.payType}-${i.refId}-${i.dueDate}`} className={cn("flex flex-wrap items-center gap-3 rounded-xl border p-3 text-sm", late ? "border-destructive/40 bg-destructive/10" : "border-border")}>
-      <div className="flex-1 min-w-[10rem]">
-        <p className="font-semibold">{i.label} {i.note && <span className="text-xs text-muted-foreground">({i.note})</span>}</p>
-        <p className="text-xs text-muted-foreground">
-          {[late ? name(categories, i.categoryId) ?? "Sem categoria" : null, name(members, i.memberId) ?? "Sem responsável", `vence ${dateBR(i.dueDate)}`]
-            .filter(Boolean).join(" · ")}
-          {late && <span className="ml-1 font-bold text-destructive">· {i.daysLate} {i.daysLate === 1 ? "dia" : "dias"} em atraso</span>}
-          {!late && i.dueDate === today && <span className="ml-1 font-bold text-warn">· vence hoje</span>}
-        </p>
-      </div>
-      <span className="font-display font-extrabold">{money(i.amount)}</span>
-      {late && i.payType !== "invoice" ? <LatePay item={i} /> : <PayButton item={i} />}
-      <DetailsLink item={i} />
-    </li>
-  );
+  const list = nextManeuvers(data, today).filter((m) => front === "all" || (m.type === "bill" && m.bill.front === front));
+  if (list.length === 0) return <Empty>Nenhum pagamento nos próximos 30 dias.</Empty>;
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <div>
-        <p className="eyebrow text-destructive mb-3">Despesas vencidas ({overdue.length})</p>
-        {overdue.length === 0 ? <Empty>Nenhuma despesa vencida.</Empty> : <ul className="space-y-2">{overdue.map((i) => row(i, true))}</ul>}
-      </div>
-      <div>
-        <p className="eyebrow text-warn mb-3">Vencem até {dateBR(addDays(today, 3))} ({soon.length})</p>
-        {soon.length === 0 ? <Empty>Nenhuma despesa vence nos próximos 3 dias.</Empty> : <ul className="space-y-2">{soon.map((i) => row(i, false))}</ul>}
-      </div>
-    </div>
+    <>
+      <ul>
+        {(all ? list : list.slice(0, limit)).map((m) => {
+          const late = m.due < today;
+          const days = daysBetween(today, m.due);
+          const when = late ? `✕ ${-days} ${days === -1 ? "dia" : "dias"} em atraso` : days === 0 ? "! vence hoje" : days === 1 ? "vence amanhã" : `vence em ${days} dias`;
+          const title = m.type === "bill" ? m.bill.label : `Fatura ${name(cards, m.invoice.creditCardId) ?? "do cartão"}`;
+          const who = m.type === "bill" ? name(members, m.bill.memberId) : undefined;
+          return (
+            <li key={m.type === "bill" ? `${m.bill.payType}-${m.bill.refId}-${m.due}` : `${m.invoice.creditCardId}-${m.invoice.month}`} className="line">
+              <span className={cn("dot", late ? "crit" : days <= 3 && "warn")} />
+              <span className="grow">{title}
+                <small><span className={late ? "text-destructive" : days <= 3 ? "text-warn" : ""}>{when}</span> · {dateBR(m.due).slice(0, 5)}{who && ` · ${who}`}</small>
+              </span>
+              <span className="v font-display">{money(m.amount)}</span>
+              {m.type === "invoice" ? <PayInvoice invoice={m.invoice} cardName={name(cards, m.invoice.creditCardId) ?? "cartão"} />
+                : late ? <LatePay item={m.bill} /> : <PayButton item={m.bill} />}
+            </li>
+          );
+        })}
+      </ul>
+      {list.length > limit && <Button variant="ghost" size="sm" className="mt-3" onClick={() => setAll(!all)}>{all ? "Mostrar menos" : `Ver todos (${list.length})`}</Button>}
+    </>
   );
 }
 
@@ -95,13 +91,13 @@ export function MonthDetail({ month }: { month: MonthResult }) {
   const tag = (i: MonthItem) => {
     const t: { text: string; cls: string }[] = [];
     if (i.payType) {
-      if (i.paid) t.push({ text: "paga", cls: "bg-primary/15 text-primary" });
+      if (i.paid) t.push({ text: "paga", cls: "bg-good/15 text-good" });
       else if (i.dueDate && i.dueDate < today) t.push({ text: "vencida", cls: "bg-destructive/15 text-destructive" });
       else if (i.dueDate && i.dueDate <= soonLimit) t.push({ text: "vence em breve", cls: "bg-warn/15 text-warn" });
       else t.push({ text: i.payType === "invoice" ? "na fatura" : "em aberto", cls: "bg-muted text-muted-foreground" });
     }
     if (i.recurring) t.push({ text: "recorrente", cls: "bg-muted text-muted-foreground" });
-    if (i.isLast) t.push({ text: "última parcela", cls: "bg-primary/15 text-primary" });
+    if (i.isLast) t.push({ text: "última parcela", cls: "bg-good/15 text-good" });
     if (i.countsTowardGoal) t.push({ text: "conta na meta", cls: "bg-warn/15 text-warn" });
     return t;
   };
@@ -117,7 +113,7 @@ export function MonthDetail({ month }: { month: MonthResult }) {
                   <span className="font-mono text-xs text-muted-foreground w-14">{i.dueDate ? dateBR(i.dueDate).slice(0, 5) : i.day ? `dia ${i.day}` : "—"}</span>
                   <span className="flex-1 min-w-[8rem]">{i.label} {i.note && i.note !== "recorrente" && <span className="text-xs text-muted-foreground">({i.note})</span>}</span>
                   {tag(i).map((t) => <span key={t.text} className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", t.cls)}>{t.text}</span>)}
-                  <span className="font-display font-extrabold w-28 text-right">{money(i.amount)}</span>
+                  <span className="font-display w-28 text-right">{money(i.amount)}</span>
                   {i.payType && <PayButton item={i} />}
                 </li>
               ))}

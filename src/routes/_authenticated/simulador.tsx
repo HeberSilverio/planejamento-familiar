@@ -1,6 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { toast } from "sonner";
+import { MoneyInput } from "@/components/app/MoneyInput";
+import { Label } from "@/components/ui/label";
 import { Trash2 } from "lucide-react";
 import { PageHeader, Panel, Stat, Empty } from "@/components/app/ui";
 import { CrudSection } from "@/components/app/CrudSection";
@@ -9,16 +12,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useFinance } from "@/lib/data/useFinance";
 import { useTable, useTableMutations } from "@/lib/data/tables";
-import { calculateSimulationImpact, monthLabel, currentMonthIndex } from "@/lib/finance/engine";
+import { calculateSimulationImpact, purchaseVerdict, monthLabel, currentMonthIndex } from "@/lib/finance/engine";
 import type { SimItem, Simulation, SimulationItem } from "@/lib/finance/types";
 import { money, signedMoney, compactMoney } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/simulador")({
   head: () => ({
     meta: [
-      { title: "Simulador E se...? — Discovery" },
+      { title: "Simular — Discovery" },
       { name: "description", content: "Teste cenários financeiros sem alterar os dados reais da família." },
-      { property: "og:title", content: "Simulador E se...? — Discovery" },
+      { property: "og:title", content: "Simular — Discovery" },
       { property: "og:description", content: "Teste cenários financeiros sem alterar os dados reais da família." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -50,13 +53,9 @@ function Page() {
 
   return (
     <>
-      <PageHeader eyebrow="Discovery" title="Simulador E se...?" />
-      <p className="text-sm text-muted-foreground mb-6">Os cenários nunca alteram seus dados reais — servem só para comparar.</p>
-      {impact.base[0] && (
-        <Panel title="De qual envelope sai esta compra?" className="mb-6">
-          <EnvelopePurchaseCheck month={impact.base[0]} />
-        </Panel>
-      )}
+      <PageHeader title="Simular" />
+      <PurchaseSim />
+      <div className="block-title mt-16"><h2>Cenários guardados</h2><p>Junte várias mudanças e compare. Nada aqui altera os dados reais.</p></div>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <CrudSection<Simulation & Record<string, unknown>>
           table="simulations"
@@ -97,8 +96,8 @@ function Page() {
                       <YAxis stroke="var(--muted-foreground)" fontSize={12} tickFormatter={compactMoney} />
                       <Tooltip formatter={(v) => money(Number(v))} contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)" }} />
                       <Legend />
-                      <Line dataKey="real" name="Saldo real" stroke="var(--muted-foreground)" strokeWidth={2} dot={false} />
-                      <Line dataKey="simulado" name="Saldo com cenário" stroke="var(--primary)" strokeWidth={2} dot={false} />
+                      <Line dataKey="real" name="Saldo real" stroke="var(--chart-1)" strokeWidth={2} dot={false} />
+                      <Line dataKey="simulado" name="Saldo com cenário" stroke="var(--chart-2)" strokeWidth={2} dot={false} />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
@@ -126,6 +125,76 @@ function Page() {
   );
 }
 
+const VERDICT = {
+  cabe: { text: "Cabe no plano", cls: "text-good", mark: "✓" },
+  aperta: { text: "Cabe, mas aperta a meta", cls: "text-warn", mark: "!" },
+  falta: { text: "Falta dinheiro", cls: "text-destructive", mark: "✕" },
+} as const;
+
+/** Compra testada na hora: mexeu no controle, o veredito e o gráfico mudam. */
+function PurchaseSim() {
+  const { data, isLoading } = useFinance();
+  const sims = useTableMutations("simulations", ["simulation_items"]);
+  const items = useTableMutations("simulation_items");
+  const now = currentMonthIndex();
+  const [name, setName] = useState("");
+  const [amount, setAmount] = useState<number | null>(3000);
+  const [installments, setInstallments] = useState(6);
+  const [offset, setOffset] = useState(0);
+  const value = amount ?? 0;
+  const result = useMemo(() => purchaseVerdict(data, { amount: value, installments, start_offset: offset }), [data, value, installments, offset]);
+  if (isLoading) return <Empty>Carregando…</Empty>;
+  const v = VERDICT[result.status];
+  const without = result.base.find((m) => m.key === result.month?.key);
+  const already = without && (result.status === "falta" ? without.balance : without.balanceAfterTarget) < 0;
+  const chart = result.base.map((b, i) => ({ mes: b.label, "Sem a compra": b.balance, "Com a compra": result.scenario[i]!.balance }));
+  const save = async () => {
+    try {
+      const sim = (await sims.insert.mutateAsync({ name: name.trim() || `Compra de ${money(value)}` })) as { id: string };
+      await items.insert.mutateAsync({ ...result.item, name: name.trim() || "Compra", simulation_id: sim.id });
+      toast.success("Cenário guardado");
+    } catch { /* o erro já aparece no aviso */ }
+  };
+  return (
+    <div className="split">
+      <div className="space-y-8">
+        <div><Label htmlFor="sim-name">O que você quer comprar</Label><Input id="sim-name" className="mt-2 h-11" placeholder="Ex.: geladeira" value={name} onChange={(e) => setName(e.target.value)} /></div>
+        <div><Label htmlFor="sim-amount">Valor em reais</Label><MoneyInput big id="sim-amount" value={amount} onChange={setAmount} />
+          <input type="range" className="mt-4" aria-label="Ajustar valor" min={0} max={20000} step={100} value={Math.min(20000, value)} onChange={(e) => setAmount(Number(e.target.value))} /></div>
+        <div><div className="mb-2 flex justify-between"><Label htmlFor="sim-times">Em quantas vezes</Label><span>{installments}x de {money(result.item.amount)}</span></div>
+          <input id="sim-times" type="range" min={1} max={24} value={installments} onChange={(e) => setInstallments(Number(e.target.value))} /></div>
+        <div><div className="mb-2 flex justify-between"><Label htmlFor="sim-start">Começando em</Label><span>{monthLabel(now + offset, true)}</span></div>
+          <input id="sim-start" type="range" min={0} max={11} value={offset} onChange={(e) => setOffset(Number(e.target.value))} /></div>
+        <Button variant="outline" disabled={!value || sims.insert.isPending || items.insert.isPending} onClick={save}>Guardar como cenário</Button>
+      </div>
+      <div aria-live="polite">
+        <p className={`font-display text-4xl sm:text-5xl ${v.cls}`}>{v.mark} {v.text}</p>
+        <p className="mt-3 text-muted-foreground">
+          {result.status === "falta" && `${result.month!.fullLabel} fecharia em ${money(result.month!.balance)}.`}
+          {result.status === "aperta" && `Em ${result.month!.fullLabel}, faltariam ${money(-result.month!.balanceAfterTarget)} para a meta de guardar.`}
+          {already && (result.status === "falta" ? " Sem a compra esse mês já fecharia negativo." : ` Sem a compra já faltariam ${money(-without.balanceAfterTarget)}.`)}
+          {result.status === "cabe" && "Todos os meses da compra continuam positivos e com a meta de guardar inteira."}
+        </p>
+        <div className="mt-8 h-64">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={chart}>
+              <CartesianGrid vertical={false} stroke="var(--border)" />
+              <XAxis dataKey="mes" stroke="var(--muted-foreground)" fontSize={12} tickLine={false} axisLine={false} />
+              <YAxis stroke="var(--muted-foreground)" fontSize={12} tickFormatter={compactMoney} width={56} tickLine={false} axisLine={false} />
+              <Tooltip formatter={(x) => money(Number(x))} contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 12 }} />
+              <Legend />
+              <Line dataKey="Sem a compra" stroke="var(--chart-1)" strokeWidth={2} dot={false} isAnimationActive={false} />
+              <Line dataKey="Com a compra" stroke="var(--chart-2)" strokeWidth={2} dot={false} isAnimationActive={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+        <p className="mt-1 text-xs text-muted-foreground">Resultado previsto de cada mês.</p>
+        <div className="mt-8"><h2 className="mb-2 font-medium">De qual envelope sairia a parcela</h2><EnvelopePurchaseCheck month={result.base[0]!} value={result.item.amount} /></div>
+      </div>
+    </div>
+  );
+}
+
 function ItemsPanel({ simId, items }: { simId: string; items: SimulationItem[] }) {
   const { insert, remove } = useTableMutations("simulation_items");
   const now = currentMonthIndex();
@@ -142,11 +211,11 @@ function ItemsPanel({ simId, items }: { simId: string; items: SimulationItem[] }
     <Panel title="Mudanças do cenário">
       <div className="grid gap-2 sm:grid-cols-6 mb-4">
         <Input className="sm:col-span-2" placeholder="Descrição" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-        <select className="glass px-2 py-2 bg-transparent text-sm" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
+        <select className="h-9 rounded-md border border-input bg-popover px-2 text-sm" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
           {Object.entries(KIND).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
         <Input type="number" min={0} placeholder="R$/mês" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />
-        <select className="glass px-2 py-2 bg-transparent text-sm" value={f.start_offset} onChange={(e) => setF({ ...f, start_offset: e.target.value })}>
+        <select className="h-9 rounded-md border border-input bg-popover px-2 text-sm" value={f.start_offset} onChange={(e) => setF({ ...f, start_offset: e.target.value })}>
           {Array.from({ length: 12 }, (_, i) => <option key={i} value={i}>a partir de {monthLabel(now + i)}</option>)}
         </select>
         <Input type="number" min={0} placeholder="Meses (0 = sempre)" title="Duração em meses (0 = permanente)" value={f.months} onChange={(e) => setF({ ...f, months: e.target.value })} />
@@ -154,7 +223,7 @@ function ItemsPanel({ simId, items }: { simId: string; items: SimulationItem[] }
       <Button variant="kinetic" size="sm" disabled={!valid || insert.isPending} onClick={add}>Adicionar ao cenário</Button>
       <div className="mt-4 space-y-2">
         {items.length === 0 ? <Empty>Adicione receitas ou despesas hipotéticas.</Empty> : items.map((i) => (
-          <div key={i.id} className="glass p-3 flex justify-between items-center gap-3">
+          <div key={i.id} className="line flex justify-between items-center gap-3">
             <div className="min-w-0">
               <p className="font-semibold truncate">{i.name}</p>
               <p className="text-xs text-muted-foreground">{KIND[i.kind]} · a partir de {monthLabel(now + i.start_offset)} · {i.months ? `${i.months} meses` : "permanente"}</p>

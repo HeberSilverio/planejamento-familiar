@@ -427,6 +427,25 @@ export function calculateSimulationImpact(data: FinanceData, sim: SimItem[]) {
   };
 }
 
+/**
+ * Compra parcelada testada contra os próximos meses.
+ * falta: algum mês passa a fechar negativo. aperta: cabe, mas come a meta de guardar. cabe: nem uma coisa nem outra.
+ */
+export function purchaseVerdict(data: FinanceData, purchase: { amount: number; installments: number; start_offset: number }, count = 12) {
+  const sim: SimItem = {
+    name: "Compra", kind: "expense", amount: round2(purchase.amount / purchase.installments),
+    months: purchase.installments, start_offset: purchase.start_offset,
+  };
+  const months = Math.max(count, purchase.start_offset + purchase.installments);
+  const base = projectMonths(data, months);
+  const scenario = projectMonths(data, months, [sim]);
+  const paying = scenario.slice(purchase.start_offset, purchase.start_offset + purchase.installments);
+  const short = paying.find((m) => m.balance < 0);
+  const tight = paying.find((m) => m.balanceAfterTarget < 0);
+  const status: "falta" | "aperta" | "cabe" = short ? "falta" : tight ? "aperta" : "cabe";
+  return { item: sim, status, month: short ?? tight, base: base.slice(0, count), scenario: scenario.slice(0, count) };
+}
+
 /** Limite seguro de gastos: o que sobra após despesas, investimentos e o que falta da meta. */
 export function calculateSafeSpendingLimit(month: MonthResult) {
   return {
@@ -935,6 +954,27 @@ export function expectedBills(items: MonthItem[], today: string = todaySaoPaulo(
     .sort((a, b) => (a.item.dueDate ?? "").localeCompare(b.item.dueDate ?? ""));
 }
 
+/** Próximos pagamentos: contas vencidas ou a vencer e faturas em aberto, da mais antiga para a mais distante. */
+export function nextManeuvers(data: FinanceData, today: string = todaySaoPaulo(), horizon = 30) {
+  const curMi = monthIndexOf(today);
+  const limit = addDays(today, horizon);
+  const bills: DueItem[] = [];
+  for (let mi = curMi - 24; mi <= curMi + Math.ceil(horizon / 28); mi++) {
+    for (const it of calculateMonthlyBalance(data, mi, [], curMi).items) {
+      if (!it.payType || it.payType === "invoice" || it.paid || !it.dueDate || it.dueDate > limit) continue;
+      bills.push({ ...it, dueDate: it.dueDate, daysLate: Math.max(0, daysBetween(it.dueDate, today)) });
+    }
+  }
+  const invoices = calculateCardInvoices(data.cards ?? [], data.transactions, data.commitments).filter(
+    (inv) => inv.total > 0 && inv.due <= limit &&
+      !(data.cardPayments ?? []).some((p) => p.credit_card_id === inv.creditCardId && p.reference_month === inv.month && p.paid_on),
+  );
+  return [
+    ...bills.map((bill) => ({ type: "bill" as const, due: bill.dueDate, amount: bill.amount, bill })),
+    ...invoices.map((invoice) => ({ type: "invoice" as const, due: invoice.due, amount: invoice.total, invoice })),
+  ].sort((a, b) => a.due.localeCompare(b.due));
+}
+
 /** Limite usado por cartão: compras e parcelas em faturas ainda não pagas. Assinatura futura não consome limite. */
 export function cardLimitUsage(
   cards: { id: string; name: string; credit_limit: number | string; closing_day: number | null; due_day: number | null }[],
@@ -963,6 +1003,15 @@ export function pendingReimbursements(transactions: Transaction[]): number {
       .filter((t) => t.kind === "expense" && t.front === "reembolsavel" && !t.reimbursed_on)
       .reduce((s, t) => s + Number(t.amount), 0),
   );
+}
+
+/** Uma compra parcelada no cartão vira compromisso: valor da parcela e vencimento da primeira fatura. */
+export function cardInstallments(amount: number, count: number, date: string, card: { closing_day: number; due_day: number }) {
+  return {
+    installment_amount: round2(amount / count),
+    installments_total: count,
+    first_due_date: invoiceDueDate(invoiceMonthFor(date, card.closing_day), card.closing_day, card.due_day),
+  };
 }
 
 const STALE_DAYS = 45;
