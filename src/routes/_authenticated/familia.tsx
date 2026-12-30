@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PageHeader, Panel, Stat } from "@/components/app/ui";
 import { CrudSection } from "@/components/app/CrudSection";
+import { FamilyAccess } from "@/components/app/FamilyAccess";
 import { useTable } from "@/lib/data/tables";
 import { useOptions } from "@/lib/data/options";
 import { money, dateBR } from "@/lib/format";
@@ -100,6 +101,7 @@ function Page() {
             </div>
           )}
         />
+        <FamilyAccess />
       </div>
     </>
   );

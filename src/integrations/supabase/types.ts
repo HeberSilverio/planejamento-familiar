@@ -407,6 +407,71 @@ export type Database = {
         }
         Relationships: []
       }
+      family_invitations: {
+        Row: {
+          accepted_at: string | null
+          created_at: string
+          email: string
+          expires_at: string
+          id: string
+          role: string
+          token: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          accepted_at?: string | null
+          created_at?: string
+          email: string
+          expires_at?: string
+          id?: string
+          role?: string
+          token?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          accepted_at?: string | null
+          created_at?: string
+          email?: string
+          expires_at?: string
+          id?: string
+          role?: string
+          token?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      family_memberships: {
+        Row: {
+          created_at: string
+          family_id: string
+          member_email: string
+          member_id: string
+          member_name: string
+          role: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          family_id: string
+          member_email?: string
+          member_id: string
+          member_name?: string
+          role?: string
+        }
+        Update: {
+          created_at?: string
+          family_id?: string
+          member_email?: string
+          member_id?: string
+          member_name?: string
+          role?: string
+        }
+        Relationships: []
+      }
       family_members: {
         Row: {
           birth_year: number | null
@@ -1117,7 +1182,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      accept_invitation: {
+        Args: { p_token: string }
+        Returns: undefined
+      }
+      current_tenant: {
+        Args: never
+        Returns: string
+      }
     }
     Enums: {
       commitment_kind: "recurring" | "installment"

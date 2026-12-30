@@ -145,5 +145,5 @@ P7	Textos dos Termos de Uso e da Política de Privacidade: Pode deixar que depoi
 
 ## 11. Próximas decisões técnicas
 
-- **Membros da família com login (P6).** Hoje cada login tem uma família só. Para membros criarem contas, a família precisa de tabela de vínculo (`family_memberships`: família, usuário, papel) e as políticas de RLS passam a checar o vínculo, não só `user_id = auth.uid()`. Proposta: o titular convida por e-mail e o convidado entra na mesma família. Aguarda sua confirmação antes de implementar.
+- **Membros da família com login (P6): implementado (migração 10).** `user_id` continua sendo o tenant (UID do titular). `current_tenant()` devolve a família do usuário logado ou ele mesmo, e todas as políticas usam esse valor. O titular gera convite por e-mail (válido 7 dias); o convidado entra com o mesmo e-mail e aceita em `/convite`, pela função `accept_invitation`. Regras: quem já tem membros não pode entrar em outra família; membro não convida; o titular remove membros a qualquer momento. Dados que o convidado cadastrou na conta própria antes de aceitar ficam ocultos, não são apagados.
 - **Parcelas no cartão.** Faturas hoje consideram lançamentos avulsos no cartão. Parcelamentos (`commitments` com cartão) entram na fatura no próximo passo.
