@@ -24,6 +24,7 @@ import { Route as AuthenticatedDividasRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedFamiliaRouteImport } from './routes/_authenticated/familia'
 import { Route as AuthenticatedFinanceiroRouteImport } from './routes/_authenticated/financeiro'
 import { Route as AuthenticatedGamificacaoRouteImport } from './routes/_authenticated/gamificacao'
+import { Route as AuthenticatedImportarRouteImport } from './routes/_authenticated/importar'
 import { Route as AuthenticatedInvestimentosRouteImport } from './routes/_authenticated/investimentos'
 import { Route as AuthenticatedMaisRouteImport } from './routes/_authenticated/mais'
 import { Route as AuthenticatedObjetivosRouteImport } from './routes/_authenticated/objetivos'
@@ -107,6 +108,11 @@ const AuthenticatedGamificacaoRoute =
     path: '/gamificacao',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedImportarRoute = AuthenticatedImportarRouteImport.update({
+  id: '/importar',
+  path: '/importar',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedInvestimentosRoute =
   AuthenticatedInvestimentosRouteImport.update({
     id: '/investimentos',
@@ -155,6 +161,7 @@ export interface FileRoutesByFullPath {
   '/familia': typeof AuthenticatedFamiliaRoute
   '/financeiro': typeof AuthenticatedFinanceiroRoute
   '/gamificacao': typeof AuthenticatedGamificacaoRoute
+  '/importar': typeof AuthenticatedImportarRoute
   '/investimentos': typeof AuthenticatedInvestimentosRoute
   '/mais': typeof AuthenticatedMaisRoute
   '/objetivos': typeof AuthenticatedObjetivosRoute
@@ -177,6 +184,7 @@ export interface FileRoutesByTo {
   '/familia': typeof AuthenticatedFamiliaRoute
   '/financeiro': typeof AuthenticatedFinanceiroRoute
   '/gamificacao': typeof AuthenticatedGamificacaoRoute
+  '/importar': typeof AuthenticatedImportarRoute
   '/investimentos': typeof AuthenticatedInvestimentosRoute
   '/mais': typeof AuthenticatedMaisRoute
   '/objetivos': typeof AuthenticatedObjetivosRoute
@@ -201,6 +209,7 @@ export interface FileRoutesById {
   '/_authenticated/familia': typeof AuthenticatedFamiliaRoute
   '/_authenticated/financeiro': typeof AuthenticatedFinanceiroRoute
   '/_authenticated/gamificacao': typeof AuthenticatedGamificacaoRoute
+  '/_authenticated/importar': typeof AuthenticatedImportarRoute
   '/_authenticated/investimentos': typeof AuthenticatedInvestimentosRoute
   '/_authenticated/mais': typeof AuthenticatedMaisRoute
   '/_authenticated/objetivos': typeof AuthenticatedObjetivosRoute
@@ -225,6 +234,7 @@ export interface FileRouteTypes {
     | '/familia'
     | '/financeiro'
     | '/gamificacao'
+    | '/importar'
     | '/investimentos'
     | '/mais'
     | '/objetivos'
@@ -247,6 +257,7 @@ export interface FileRouteTypes {
     | '/familia'
     | '/financeiro'
     | '/gamificacao'
+    | '/importar'
     | '/investimentos'
     | '/mais'
     | '/objetivos'
@@ -270,6 +281,7 @@ export interface FileRouteTypes {
     | '/_authenticated/familia'
     | '/_authenticated/financeiro'
     | '/_authenticated/gamificacao'
+    | '/_authenticated/importar'
     | '/_authenticated/investimentos'
     | '/_authenticated/mais'
     | '/_authenticated/objetivos'
@@ -396,6 +408,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedGamificacaoRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/importar': {
+      id: '/_authenticated/importar'
+      path: '/importar'
+      fullPath: '/importar'
+      preLoaderRoute: typeof AuthenticatedImportarRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/investimentos': {
       id: '/_authenticated/investimentos'
       path: '/investimentos'
@@ -449,6 +468,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedFamiliaRoute: typeof AuthenticatedFamiliaRoute
   AuthenticatedFinanceiroRoute: typeof AuthenticatedFinanceiroRoute
   AuthenticatedGamificacaoRoute: typeof AuthenticatedGamificacaoRoute
+  AuthenticatedImportarRoute: typeof AuthenticatedImportarRoute
   AuthenticatedInvestimentosRoute: typeof AuthenticatedInvestimentosRoute
   AuthenticatedMaisRoute: typeof AuthenticatedMaisRoute
   AuthenticatedObjetivosRoute: typeof AuthenticatedObjetivosRoute
@@ -465,6 +485,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedFamiliaRoute: AuthenticatedFamiliaRoute,
   AuthenticatedFinanceiroRoute: AuthenticatedFinanceiroRoute,
   AuthenticatedGamificacaoRoute: AuthenticatedGamificacaoRoute,
+  AuthenticatedImportarRoute: AuthenticatedImportarRoute,
   AuthenticatedInvestimentosRoute: AuthenticatedInvestimentosRoute,
   AuthenticatedMaisRoute: AuthenticatedMaisRoute,
   AuthenticatedObjetivosRoute: AuthenticatedObjetivosRoute,

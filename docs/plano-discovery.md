@@ -106,7 +106,8 @@ Simulações ficam separadas dos dados reais, como já previsto.
 | 4 | Recorrências esperadas, reembolsáveis e caixa-preta (0007–0009) | Conciliação manual de amostra |
 | 5 | Dashboard Missão | Revisão visual em desktop e celular |
 | 6 | Simulador com plano (0010) | Comparação com cálculo manual |
-| 7 | Importação de extrato (OFX/CSV) | Importação de um mês real |
+| 7 | Importação de extrato (PDF, OFX e CSV): implementada, falta testar com o PDF real do Itaú | Importação de um mês real |
+| Pedido | Importação da fatura do cartão, criando o cartão e as parcelas (telas a aprovar) | Fatura real confere com o total |
 | Backlog | Lançamento por WhatsApp, em texto e áudio (seção 12) | Áudio real de um gasto vira lançamento correto |
 | Depois | Open Finance, se você quiser | Contrato com agregador |
 

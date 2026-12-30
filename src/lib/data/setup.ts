@@ -43,8 +43,15 @@ export async function needsGuide(userId: string, profile: Profile | null): Promi
   return false;
 }
 
-/** Garante as categorias iniciais e devolve todas. */
-export async function ensureCategories(): Promise<Category[]> {
+let ensuring: Promise<Category[]> | null = null;
+
+/** Garante as categorias iniciais e devolve todas. Chamadas ao mesmo tempo dividem a mesma execução, para não criar em dobro. */
+export function ensureCategories(): Promise<Category[]> {
+  ensuring ??= createCategories().finally(() => { ensuring = null; });
+  return ensuring;
+}
+
+async function createCategories(): Promise<Category[]> {
   const { data, error } = await supabase.from("categories").select("*").order("created_at");
   if (error) throw error;
   if (data.some((c) => c.kind === "expense")) return data;

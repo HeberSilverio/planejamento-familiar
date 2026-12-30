@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Drawer } from "./Drawer";
 import { MoneyInput } from "./MoneyInput";
+import { NewCategory } from "./NewCategory";
 import { Chips } from "./Segmented";
 import { useOptions } from "@/lib/data/options";
 import { useTable, useTableMutations } from "@/lib/data/tables";
@@ -89,7 +90,9 @@ function EntryForm({ onDone }: { onDone: () => void }) {
           </div>
         </div>
       )}
-      {cats.length > 0 && <div className="space-y-2"><Label>Categoria</Label><Chips clearable label="Categoria" options={cats} value={category} onChange={setCategory} /></div>}
+      <div className="space-y-2"><Label>Categoria</Label>
+        {cats.length > 0 && <Chips clearable label="Categoria" options={cats} value={category} onChange={setCategory} />}
+        <NewCategory key={kind} kind={income ? "income" : "expense"} onCreated={setCategory} /></div>
       <div className="space-y-2"><Label htmlFor="qe-date">Quando</Label>
         <div className="flex flex-wrap items-center gap-2">
           <Chips label="Dia" options={[{ value: today, label: "Hoje" }, { value: addDays(today, -1), label: "Ontem" }]} value={date} onChange={setDate} />

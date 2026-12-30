@@ -12,14 +12,14 @@ import { useFinance } from "@/lib/data/useFinance";
 import { useTable, useTableMutations } from "@/lib/data/tables";
 import {
   FRONTS, blackBox, calculateAccountBalances, calculateCardInvoices, calculateEnvelopes, calculateMonthlyBalance,
-  cardLimitUsage, currentMonthIndex, dailyAverage, frontSummary, invoicePaymentsForBalance,
+  cardLimitUsage, currentMonthIndex, dailyAverage, frontSummary, invoicePaymentsForBalance, statementMovements,
   missionProbability, pendingReimbursements, todaySaoPaulo, topExpenses,
 } from "@/lib/finance/engine";
-import type { Account } from "@/lib/finance/types";
+import type { Account, StoredLine } from "@/lib/finance/types";
 import { dateBR, money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-type Paid = { id: string; credit_card_id: string; reference_month: string; paid_on: string | null; account_id: string | null };
+type Paid = { id: string; credit_card_id: string; reference_month: string; paid_on: string | null; account_id: string | null; paid_amount?: number | null };
 type Transfer = { id: string; from_account_id: string | null; to_account_id: string | null; amount: number; date: string };
 
 const shortMoney = (v: number) => v.toLocaleString("pt-BR", { notation: "compact", maximumFractionDigits: 1 });
@@ -42,6 +42,7 @@ export function MissionDashboard() {
   const accounts = accountsQuery.data ?? [];
   const paid = useTable<Paid>("card_invoices").data ?? [];
   const transfers = useTable<Transfer>("transfers", "date").data ?? [];
+  const statement = useTable<StoredLine>("statement_lines", "date").data ?? [];
   const counter = useRef<HTMLElement>(null);
 
   const curMi = currentMonthIndex();
@@ -79,7 +80,7 @@ export function MissionDashboard() {
 
   const cards = data.cards ?? [];
   const invoices = calculateCardInvoices(cards, data.transactions, data.commitments);
-  const balances = calculateAccountBalances(accounts, data.transactions, today, invoicePaymentsForBalance(invoices, paid), transfers);
+  const balances = calculateAccountBalances(accounts, data.transactions, today, [...invoicePaymentsForBalance(invoices, paid), ...statementMovements(statement)], transfers);
   const active = accounts.filter((a) => !a.archived);
   const cash = active.filter((a) => a.kind !== "investimento").reduce((s, a) => s + (balances.get(a.id) ?? 0), 0);
   const limits = cardLimitUsage(cards, data.transactions, data.commitments, paid);

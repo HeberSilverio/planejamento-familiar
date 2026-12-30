@@ -4,7 +4,7 @@ import { ArrowLeftRight, Ellipsis, Orbit as OrbitIcon, Rocket, Route as RouteIco
 /** Cinco destinos. As telas menos usadas ficam em "Mais". */
 const NAV = [
   { to: "/dashboard", label: "Missão", icon: Rocket, also: [] },
-  { to: "/financeiro", label: "Lançar", icon: ArrowLeftRight, also: ["/dividas"] },
+  { to: "/financeiro", label: "Lançar", icon: ArrowLeftRight, also: ["/dividas", "/importar"] },
   { to: "/planejamento", label: "Plano", icon: RouteIcon, also: [] },
   { to: "/simulador", label: "Simular", icon: OrbitIcon, also: [] },
   { to: "/mais", label: "Mais", icon: Ellipsis, also: [] },

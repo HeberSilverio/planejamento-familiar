@@ -115,7 +115,12 @@ function paymentOf(data: FinanceData, type: string, id: string, mi: number) {
 /** Campos de liquidação de uma ocorrência mensal (paga + data efetiva do pagamento). */
 function settle(data: FinanceData, type: string, id: string, mi: number) {
   const p = paymentOf(data, type, id, mi);
-  return { paid: !!p, paidAt: p?.paid_at ? todaySaoPaulo(new Date(p.paid_at)) : undefined };
+  return {
+    paid: !!p,
+    paidAt: p?.paid_at ? todaySaoPaulo(new Date(p.paid_at)) : undefined,
+    // Valor real daquele mês, vindo do extrato. Os outros meses seguem o cadastro.
+    ...(p?.amount != null ? { amount: n(p.amount) } : {}),
+  };
 }
 
 /**
@@ -891,16 +896,24 @@ export function calculateCardInvoices(
 /** Pagamentos de fatura viram saídas da conta escolhida, no dia do pagamento. */
 export function invoicePaymentsForBalance(
   invoices: CardInvoice[],
-  paid: { credit_card_id: string; reference_month: string; paid_on: string | null; account_id: string | null }[],
+  paid: { credit_card_id: string; reference_month: string; paid_on: string | null; account_id: string | null; paid_amount?: number | string | null }[],
 ): { account_id: string; date: string; amount: number }[] {
   const out: { account_id: string; date: string; amount: number }[] = [];
   for (const p of paid) {
     if (!p.paid_on || !p.account_id) continue;
     const inv = invoices.find((i) => i.creditCardId === p.credit_card_id && i.month === p.reference_month);
-    if (!inv) continue;
-    out.push({ account_id: p.account_id, date: p.paid_on, amount: inv.total });
+    const amount = p.paid_amount != null ? Number(p.paid_amount) : inv?.total;
+    if (amount == null) continue;
+    out.push({ account_id: p.account_id, date: p.paid_on, amount });
   }
   return out;
+}
+
+/** Linhas do extrato que não viraram lançamento (salário, contas fixas) também mudam o saldo da conta. */
+export function statementMovements(
+  lines: { action: string; account_id: string; date: string; amount: number | string }[],
+): { account_id: string; date: string; amount: number }[] {
+  return lines.filter((l) => l.action === "linked" || l.action === "payment").map((l) => ({ account_id: l.account_id, date: l.date, amount: -Number(l.amount) }));
 }
 
 // ---------- Missão (dashboard) ----------

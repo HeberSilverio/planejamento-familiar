@@ -34,7 +34,7 @@ function Page() {
             </label>
           </Panel>
         </div>
-        <CrudSection<{ id: string; name: string; kind: string }>
+        <div id="categorias" className="scroll-mt-24"><CrudSection<{ id: string; name: string; kind: string }>
           table="categories"
           title="Categorias"
           addLabel="Nova categoria"
@@ -44,7 +44,7 @@ function Page() {
             { name: "kind", label: "Tipo", type: "select", options: kindOpts, default: "expense", required: true },
           ]}
           render={(c) => <p>{c.name}<span className="block text-xs text-muted-foreground">{c.kind === "income" ? "Receita" : "Despesa"}</span></p>}
-        />
+        /></div>
       </div>
     </>
   );

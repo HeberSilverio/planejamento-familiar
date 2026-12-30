@@ -1,0 +1,262 @@
+/** Leitura de extrato (OFX, CSV e texto posicionado de PDF). Funções puras, sem acesso a arquivo nem banco. */
+
+export interface StatementLine {
+  date: string;
+  description: string;
+  /** Com sinal: negativo saiu da conta. */
+  amount: number;
+}
+export interface Checkpoint { date: string; balance: number }
+export interface Statement {
+  lines: StatementLine[];
+  /** Saldo do banco no fim de cada dia informado. */
+  balances: Checkpoint[];
+  /** Saldo antes do primeiro movimento. */
+  opening?: number | undefined;
+}
+/** Pedaço de texto do PDF, com a posição horizontal. */
+export interface Cell { text: string; x: number; right: number }
+
+const cents = (v: number) => Math.round(v * 100) / 100;
+
+export const normalize = (s: string) =>
+  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+
+export function decodeText(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\ufeff/, "");
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+}
+
+const AMOUNT = /^[+\-−–]?(?:R\$)?[+\-−–]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}[+\-−–DC]?$/i;
+
+/** "1.234,56", "-R$ 10,00", "10,00-", "10,00 D" e também "1234.56". */
+export function parseAmount(raw: string): number | null {
+  const s = raw.replace(/\s/g, "");
+  const negative = /[-−–]/.test(s) || /D$/i.test(s) || /^\(.*\)$/.test(s);
+  const digits = s.replace(/R\$/i, "").replace(/[^\d.,]/g, "");
+  if (!/\d/.test(digits)) return null;
+  const plain = /,\d{1,2}$/.test(digits) ? digits.replace(/\./g, "").replace(",", ".") : digits.replace(/,/g, "");
+  const v = Number(plain);
+  return Number.isFinite(v) ? cents(negative ? -v : v) : null;
+}
+
+const MONTHS = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
+const iso = (y: number, m: number, d: number): string | null => {
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? t.toISOString().slice(0, 10) : null;
+};
+
+/** Data no começo do texto. Sem ano, usa o mais recente que não passe de `ref`. */
+export function parseDate(raw: string, ref: string): string | null {
+  const s = normalize(raw);
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (isoMatch) return iso(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3]));
+  const m = /^(\d{1,2})[/\-. ](\d{1,2}|[A-Z]{3})[A-Z]*(?:[/\-. ](\d{4}|\d{2}))?(?![\d,])/.exec(s);
+  if (!m) return null;
+  const month = /\d/.test(m[2]!) ? Number(m[2]) : MONTHS.indexOf(m[2]!) + 1;
+  if (!month) return null;
+  if (m[3]) return iso(m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]), month, Number(m[1]));
+  const year = Number(ref.slice(0, 4));
+  const date = iso(year, month, Number(m[1]));
+  return date && date > ref ? iso(year - 1, month, Number(m[1])) : date;
+}
+
+// ---------- OFX ----------
+
+export function parseOfx(text: string): Statement {
+  const tag = (block: string, name: string) => new RegExp(`<${name}>([^<\\r\\n]*)`, "i").exec(block)?.[1]?.trim() ?? "";
+  const day = (v: string) => (/^\d{8}/.test(v) ? iso(Number(v.slice(0, 4)), Number(v.slice(4, 6)), Number(v.slice(6, 8))) : null);
+  const unescape = (v: string) => v.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  const lines: StatementLine[] = [];
+  for (const block of text.split(/<STMTTRN>/i).slice(1)) {
+    const date = day(tag(block, "DTPOSTED"));
+    const amount = parseAmount(tag(block, "TRNAMT"));
+    if (!date || !amount) continue;
+    const description = unescape(tag(block, "MEMO") || tag(block, "NAME")) || "Sem descrição";
+    if (!/^SALDO\b/.test(normalize(description))) lines.push({ date, amount, description });
+  }
+  const ledger = text.split(/<LEDGERBAL>/i)[1] ?? "";
+  const balance = parseAmount(tag(ledger, "BALAMT"));
+  const asOf = day(tag(ledger, "DTASOF"));
+  return { lines, balances: balance != null && asOf ? [{ date: asOf, balance }] : [] };
+}
+
+// ---------- CSV ----------
+
+function splitCsv(line: string, sep: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+  let quoted = false;
+  for (const ch of line) {
+    if (ch === '"') quoted = !quoted;
+    else if (ch === sep && !quoted) { out.push(cur.trim()); cur = ""; } else cur += ch;
+  }
+  return [...out, cur.trim()];
+}
+
+export function parseCsv(text: string, today: string): Statement {
+  const raw = text.split(/\r?\n/).filter((l) => l.trim());
+  const sep = [";", "\t", ","].map((s) => ({ s, n: raw.reduce((a, l) => a + splitCsv(l, s).length - 1, 0) })).sort((a, b) => b.n - a.n)[0]!.s;
+  const rows = raw.map((l) => splitCsv(l, sep));
+  const headAt = rows.findIndex((r) => r.some((c) => /^DATA\b/.test(normalize(c))) && r.some((c) => /VALOR|CREDITO|DEBITO|ENTRADA|SAIDA/.test(normalize(c))));
+  const head = headAt >= 0 ? rows[headAt]!.map(normalize) : [];
+  const col = (re: RegExp) => head.findIndex((h) => re.test(h));
+  const at = { date: col(/^DATA\b/), value: col(/VALOR/), credit: col(/CREDITO|ENTRADA/), debit: col(/DEBITO|SAIDA/), balance: col(/SALDO/), desc: col(/DESCRI|LANCAMENTO|HISTORICO|TITULO|ESTABELEC|DETALHE/) };
+  const lines: StatementLine[] = [];
+  const balances: Checkpoint[] = [];
+  for (const r of rows.slice(headAt + 1)) {
+    const dateAt = at.date >= 0 ? at.date : r.findIndex((c) => parseDate(c, today));
+    const date = parseDate(r[dateAt] ?? "", today);
+    if (!date) continue;
+    const numeric = (c: string | undefined) => (c && /^[+\-−(]?\s*(R\$)?\s*[+\-−]?\d[\d.,]*\)?\s*[-DC]?$/i.test(c) ? parseAmount(c) : null);
+    const debit = numeric(r[at.debit]);
+    const amount = at.value >= 0 ? numeric(r[at.value])
+      : head.length ? numeric(r[at.credit]) || (debit ? -Math.abs(debit) : null)
+      : r.map((c, i) => (i === dateAt ? null : numeric(c))).find((v) => v != null) ?? null;
+    const description = at.desc >= 0 ? r[at.desc] ?? ""
+      : r.filter((c, i) => i !== dateAt && numeric(c) == null && !parseDate(c, today)).sort((a, b) => b.length - a.length)[0] ?? "";
+    if (/^SALDO\b/.test(normalize(description))) {
+      const balance = numeric(r[at.balance]) ?? amount;
+      if (balance != null) balances.push({ date, balance });
+    } else if (amount) lines.push({ date, amount, description: description || "Sem descrição" });
+  }
+  return { lines, balances };
+}
+
+// ---------- PDF ----------
+
+type Column = { kind: "value" | "in" | "out" | "balance"; x: number; right: number };
+
+function headerColumns(words: Cell[]): Column[] | null {
+  const cols: Column[] = [];
+  words.forEach((w, i) => {
+    const t = normalize(w.text);
+    const kind = /^SALDOS?\b/.test(t) ? "balance" : /^VALOR(ES)?\b/.test(t) ? "value" : /^(ENTRADAS?|CREDITOS?)\b/.test(t) ? "in" : /^(SAIDAS?|DEBITOS?)\b/.test(t) ? "out" : null;
+    if (!kind) return;
+    let right = w.right;
+    for (let k = i + 1; k < words.length && /^(\(?R\$\)?|\(R\$|\(.*\))$/.test(words[k]!.text); k++) right = words[k]!.right;
+    cols.push({ kind, x: w.x, right });
+  });
+  return cols.length > 1 || words.some((w) => normalize(w.text) === "DATA") && cols.length ? cols : null;
+}
+
+/** Quebra os pedaços em palavras, estimando a posição de cada uma. */
+function toWords(cells: Cell[]): Cell[] {
+  const joined: Cell[] = [];
+  for (const c of [...cells].sort((a, b) => a.x - b.x)) {
+    const last = joined.at(-1);
+    if (last && c.x - last.right < 1) { last.text += c.text; last.right = Math.max(last.right, c.right); } else joined.push({ ...c });
+  }
+  return joined.flatMap((c) => {
+    const step = (c.right - c.x) / Math.max(1, c.text.length);
+    return [...c.text.matchAll(/\S+/g)].map((m) => ({ text: m[0], x: c.x + m.index * step, right: c.x + (m.index + m[0].length) * step }));
+  });
+}
+
+const NOISE = /^(TOTAL|TOTAIS|LIMITE|RESUMO|SUBTOTAL)\b/;
+
+/** Linhas do PDF, de cima para baixo. Serve para extratos em tabela com data, descrição e valor. */
+export function parsePdfRows(rows: Cell[][], today: string): Statement {
+  const full = rows.flatMap((r) => r.map((c) => c.text).join(" ").match(/\b\d{2}\/\d{2}\/\d{4}\b/g) ?? []).map((d) => parseDate(d, today)!).filter((d) => d && d <= today).sort();
+  const ref = full.at(-1) ?? today;
+  const lines: StatementLine[] = [];
+  const marks: (Checkpoint & { label: string })[] = [];
+  let opening: number | undefined;
+  let columns: Column[] = [];
+  let current: string | null = null;
+  let descX: number | null = null;
+  let future = false;
+
+  for (const row of rows) {
+    const words = toWords(row);
+    if (!words.length) continue;
+    const text = normalize(words.map((w) => w.text).join(" "));
+    // Valores no fim da linha: valor e, às vezes, saldo.
+    const amounts: { value: number; x: number; right: number }[] = [];
+    let end = words.length;
+    while (end > 0) {
+      const w = words[end - 1]!;
+      if (AMOUNT.test(w.text)) amounts.unshift({ value: parseAmount(w.text)!, x: w.x, right: w.right });
+      else if (/^[DC]$/i.test(w.text) && end > 1 && AMOUNT.test(words[end - 2]!.text)) {
+        const v = parseAmount(words[end - 2]!.text)!;
+        amounts.unshift({ value: /D/i.test(w.text) ? -Math.abs(v) : v, x: words[end - 2]!.x, right: w.right });
+        end--;
+      } else if (amounts.length && /^(R\$|[-−–]R\$)$/.test(w.text)) { if (w.text !== "R$") amounts[0]!.value = -Math.abs(amounts[0]!.value); }
+      else if (amounts.length && /^[-−–]$/.test(w.text) && words[end - 1 + 1] && w.right + 12 > words[end]!.x) amounts[0]!.value = -Math.abs(amounts[0]!.value);
+      else break;
+      end--;
+    }
+    if (!amounts.length) {
+      if (/LANCAMENTOS? FUTUROS?|SAIDAS FUTURAS|PROXIMOS LANCAMENTOS/.test(text)) future = true;
+      else if (/^(EXTRATO|MOVIMENTACAO|LANCAMENTOS (DO|NO) PERIODO)/.test(text)) future = false;
+      columns = headerColumns(words) ?? columns;
+      const only = parseDate(text, ref);
+      if (only) current = only;
+      continue;
+    }
+    if (future) continue;
+
+    let start = 0;
+    let dated = false;
+    for (const take of [1, 2, 3]) {
+      const head = words.slice(0, take).map((w) => w.text).join(" ");
+      const exact = /^\d{1,2}[/\-.](\d{1,2}|[A-Za-zç]{3})([/\-.]\d{2,4})?$/.test(head) || (take > 1 && /^\d{1,2} [A-Za-zç]{3}\.?( \d{4})?$/.test(head));
+      const d = exact ? parseDate(head, ref) : null;
+      if (d) { current = d; start = take; dated = true; }
+    }
+    const body = words.slice(start, end);
+    const description = body.map((w) => w.text).join(" ").trim();
+    const name = normalize(description);
+    if (!current || !name) continue;
+
+    if (/^SALDOS?\b/.test(name)) {
+      const balance = amounts.at(-1)!.value;
+      if (/ANTERIOR|INICIAL/.test(name)) opening ??= balance;
+      else if (!/APLIC|BLOQ|PROVIS|LIMITE/.test(name)) marks.push({ date: current, balance, label: name });
+      continue;
+    }
+    if (NOISE.test(name)) continue;
+    // Sem data na linha: só vale se a descrição estiver alinhada com as das linhas com data.
+    if (dated) descX ??= body[0]!.x;
+    else if (descX == null || Math.abs(body[0]!.x - descX) > 6) continue;
+
+    const nearest = (a: { x: number; right: number }, cols: Column[]) =>
+      [...cols].sort((p, q) => Math.min(Math.abs(p.right - a.right), Math.abs(p.x - a.x)) - Math.min(Math.abs(q.right - a.right), Math.abs(q.x - a.x)))[0];
+    let first = amounts[0]!;
+    const split = columns.filter((c) => c.kind === "in" || c.kind === "out");
+    let value = first.value;
+    if (split.length === 2) {
+      first = amounts.find((a) => a.value !== 0 && nearest(a, columns)?.kind !== "balance") ?? first;
+      value = nearest(first, split)?.kind === "out" ? -Math.abs(first.value) : Math.abs(first.value);
+    }
+    if (value) lines.push({ date: current, amount: value, description });
+    if (amounts.length > 1 && split.length !== 2) marks.push({ date: current, balance: amounts.at(-1)!.value, label: "LINHA" });
+  }
+
+  // Cada banco usa um rótulo de saldo; misturar rótulos daria conferência errada.
+  const count = new Map<string, number>();
+  for (const m of marks) count.set(m.label, (count.get(m.label) ?? 0) + 1);
+  const label = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const descending = lines.length > 1 && lines[0]!.date > lines.at(-1)!.date;
+  const byDay = new Map<string, number>();
+  for (const m of marks.filter((x) => x.label === label)) if (!descending || !byDay.has(m.date)) byDay.set(m.date, m.balance);
+  return { lines, opening, balances: [...byDay].map(([date, balance]) => ({ date, balance })).sort((a, b) => a.date.localeCompare(b.date)) };
+}
+
+/** Confere se os movimentos explicam a diferença entre os saldos informados pelo banco. */
+export function checkStatement(s: Statement): { status: "ok" | "none" } | { status: "mismatch"; from: string; to: string; difference: number } {
+  const marks = [...s.balances].sort((a, b) => a.date.localeCompare(b.date));
+  const points = s.opening != null ? [{ date: "", balance: s.opening }, ...marks] : marks;
+  if (points.length < 2) return { status: "none" };
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!;
+    const b = points[i]!;
+    const moved = s.lines.filter((l) => l.date > a.date && l.date <= b.date).reduce((sum, l) => sum + l.amount, 0);
+    const difference = cents(b.balance - a.balance - moved);
+    if (Math.abs(difference) >= 0.01) return { status: "mismatch", from: a.date || (s.lines.map((l) => l.date).sort()[0] ?? b.date), to: b.date, difference };
+  }
+  return { status: "ok" };
+}

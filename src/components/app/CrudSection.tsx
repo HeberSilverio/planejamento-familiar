@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Drawer } from "./Drawer";
 import { MoneyInput } from "./MoneyInput";
+import { NewCategory } from "./NewCategory";
 import { useTable, useTableMutations } from "@/lib/data/tables";
 import type { TableName } from "@/lib/finance/types";
 import { Panel, Empty } from "./ui";
@@ -196,6 +197,7 @@ function RecordForm({ fields, initial, onSubmit }: { fields: Field[]; initial: R
               )}
             </>
           )}
+          {f.name === "category_id" && <NewCategory kind={values["kind"] === "income" ? "income" : "expense"} onCreated={(id) => set("category_id", id)} />}
           {f.hint && <p className="text-xs text-muted-foreground">{f.hint}</p>}
           {errors[f.name] && <p className="text-xs text-destructive">{errors[f.name]}</p>}
         </div>

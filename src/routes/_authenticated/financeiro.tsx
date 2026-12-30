@@ -1,6 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Empty, PageHeader, Panel, Stat } from "@/components/app/ui";
 import { CrudSection, RecordDialog, type Field } from "@/components/app/CrudSection";
@@ -17,6 +17,7 @@ import {
   calculateAccountBalances,
   calculateCardInvoices,
   invoicePaymentsForBalance,
+  statementMovements,
   invoiceMonthFor,
   currentMonthIndex,
   monthKey,
@@ -37,8 +38,8 @@ const transferKindOpts = [
   { value: "pro_labore", label: "Pró-labore (empresa → pessoal)" },
 ];
 
-type PaidInvoice = { id: string; credit_card_id: string; reference_month: string; paid_on: string | null; account_id: string | null };
-import type { Account, Transaction } from "@/lib/finance/types";
+type PaidInvoice = { id: string; credit_card_id: string; reference_month: string; paid_on: string | null; account_id: string | null; paid_amount?: number | null };
+import type { Account, StoredLine, Transaction } from "@/lib/finance/types";
 
 const ACCOUNT_KIND_LABEL: Record<string, string> = {
   corrente: "Conta corrente", poupanca: "Poupança", carteira: "Carteira", investimento: "Investimento", outra: "Outra",
@@ -104,11 +105,12 @@ function Page() {
     return !paidInvoices.some((p) => p.credit_card_id === inv.creditCardId && p.reference_month === inv.month && p.paid_on);
   });
   const transfers = useTable<Transfer>("transfers", "date").data ?? [];
+  const statement = useTable<StoredLine>("statement_lines", "date").data ?? [];
   const accountBalances = calculateAccountBalances(
     accounts,
     transactions,
     undefined,
-    invoicePaymentsForBalance(invoices, paidInvoices),
+    [...invoicePaymentsForBalance(invoices, paidInvoices), ...statementMovements(statement)],
     transfers,
   );
 
@@ -148,7 +150,7 @@ function Page() {
 
   return (
     <>
-      <PageHeader title="Lançar"><Button onClick={() => setEntry(true)}><Plus /> Novo lançamento</Button></PageHeader>
+      <PageHeader title="Lançar"><Button variant="outline" asChild><Link to="/importar"><FileUp /> Importar extrato</Link></Button><Button onClick={() => setEntry(true)}><Plus /> Novo lançamento</Button></PageHeader>
       <QuickEntry open={entry} onOpenChange={setEntry} />
       <EntryTabs value={aba} />
 

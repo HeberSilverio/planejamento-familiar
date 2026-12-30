@@ -257,6 +257,7 @@ export type Database = {
           created_at: string
           credit_card_id: string
           id: string
+          paid_amount: number | null
           paid_on: string | null
           reference_month: string
           updated_at: string
@@ -268,6 +269,7 @@ export type Database = {
           created_at?: string
           credit_card_id: string
           id?: string
+          paid_amount?: number | null
           paid_on?: string | null
           reference_month: string
           updated_at?: string
@@ -278,6 +280,7 @@ export type Database = {
           created_at?: string
           credit_card_id?: string
           id?: string
+          paid_amount?: number | null
           paid_on?: string | null
           reference_month?: string
           updated_at?: string
@@ -837,6 +840,7 @@ export type Database = {
       }
       obligation_payments: {
         Row: {
+          amount: number | null
           created_at: string
           id: string
           month_key: string
@@ -848,6 +852,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          amount?: number | null
           created_at?: string
           id?: string
           month_key: string
@@ -858,6 +863,7 @@ export type Database = {
           user_id?: string
         }
         Update: {
+          amount?: number | null
           created_at?: string
           id?: string
           month_key?: string
@@ -1034,6 +1040,104 @@ export type Database = {
           description?: string | null
           id?: string
           name?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      statement_imports: {
+        Row: {
+          account_id: string
+          created_at: string
+          id: string
+          lines_count: number
+          period_end: string
+          period_start: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          created_at?: string
+          id?: string
+          lines_count?: number
+          period_end: string
+          period_start: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          account_id?: string
+          created_at?: string
+          id?: string
+          lines_count?: number
+          period_end?: string
+          period_start?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      statement_lines: {
+        Row: {
+          account_id: string
+          action: string
+          amount: number
+          card_invoice_id: string | null
+          created_at: string
+          date: string
+          description: string
+          id: string
+          import_id: string
+          income_id: string | null
+          merchant_key: string
+          obligation_payment_id: string | null
+          position: number
+          previous: Json | null
+          transaction_id: string | null
+          transfer_id: string | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          action: string
+          amount: number
+          card_invoice_id?: string | null
+          created_at?: string
+          date: string
+          description: string
+          id?: string
+          import_id: string
+          income_id?: string | null
+          merchant_key?: string
+          obligation_payment_id?: string | null
+          position?: number
+          previous?: Json | null
+          transaction_id?: string | null
+          transfer_id?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          account_id?: string
+          action?: string
+          amount?: number
+          card_invoice_id?: string | null
+          created_at?: string
+          date?: string
+          description?: string
+          id?: string
+          import_id?: string
+          income_id?: string | null
+          merchant_key?: string
+          obligation_payment_id?: string | null
+          position?: number
+          previous?: Json | null
+          transaction_id?: string | null
+          transfer_id?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -1280,6 +1384,14 @@ export type Database = {
           has_account: boolean
           inviter_name: string
         }[]
+      }
+      import_statement: {
+        Args: { p_account: string; p_lines: Json }
+        Returns: string
+      }
+      undo_statement_import: {
+        Args: { p_import: string }
+        Returns: undefined
       }
       current_tenant: {
         Args: never

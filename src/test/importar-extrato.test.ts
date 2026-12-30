@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vitest";
+import { checkStatement, parseAmount, parseCsv, parseDate, parseOfx, parsePdfRows, type Cell } from "@/lib/statement/parse";
+import { classifyStatement, merchantKey, prettyTitle, summarizeReview, toPayload, type ClassifyContext } from "@/lib/statement/classify";
+import { calculateAccountBalances, calculateMonthlyBalance, invoicePaymentsForBalance, monthIndexOf, statementMovements } from "@/lib/finance/engine";
+
+const TODAY = "2026-12-30";
+/** Uma linha de PDF: textos e a posição de cada um. */
+const row = (...cells: [string, number][]): Cell[] => cells.map(([text, x]) => ({ text, x, right: x + text.length * 5 }));
+
+describe("leitura do extrato", () => {
+  it("lê valores e datas nos formatos dos bancos", () => {
+    expect(["-1.900,00", "1.900,00-", "R$ 10,00", "10,00 D", "-R$ 7,50", "−3,20", "1234.56", "abc"].map(parseAmount)).toEqual([-1900, -1900, 10, -10, -7.5, -3.2, 1234.56, null]);
+    expect(parseDate("05/12/2026", TODAY)).toBe("2026-12-05");
+    expect(parseDate("31/12", TODAY)).toBe("2025-12-31");
+    expect(parseDate("05 dez", TODAY)).toBe("2026-12-05");
+    expect(parseDate("05/dez", TODAY)).toBe("2026-12-05");
+    expect(parseDate("31/02/2026", TODAY)).toBeNull();
+  });
+
+  it("OFX sem fechamento de tags", () => {
+    const s = parseOfx("<OFX><STMTTRN><TRNTYPE>DEBIT\n<DTPOSTED>20261212100000[-03:EST]\n<TRNAMT>-412.90\n<MEMO>RSCSS MERC &amp; CIA\n</STMTTRN><STMTTRN><DTPOSTED>20261205<TRNAMT>6500,00<MEMO>SALARIO</STMTTRN><LEDGERBAL><BALAMT>100.00<DTASOF>20261230</LEDGERBAL>");
+    expect(s.lines).toEqual([{ date: "2026-12-12", amount: -412.9, description: "RSCSS MERC & CIA" }, { date: "2026-12-05", amount: 6500, description: "SALARIO" }]);
+    expect(s.balances).toEqual([{ date: "2026-12-30", balance: 100 }]);
+  });
+
+  it("CSV sem cabeçalho e com cabeçalho", () => {
+    expect(parseCsv("05/12/2026;SALDO ANTERIOR;10,00\n12/12/2026;PIX QRS PADARIA;-18,50", TODAY).lines).toEqual([{ date: "2026-12-12", description: "PIX QRS PADARIA", amount: -18.5 }]);
+    const s = parseCsv('Data,Descrição,Crédito,Débito,Saldo\n12/12/2026,"MERCADO, LTDA",,"1.018,50","2.000,00"\n13/12/2026,PIX,"5,00",,"2.005,00"', TODAY);
+    expect(s.lines.map((l) => [l.description, l.amount])).toEqual([["MERCADO, LTDA", -1018.5], ["PIX", 5]]);
+  });
+
+  it("PDF: data uma vez por dia, saldo do dia, totais e lançamentos futuros", () => {
+    const s = parsePdfRows([
+      row(["extrato conta corrente", 20]), row(["período 01/12/2026 a 30/12/2026", 20]),
+      row(["data", 20], ["lançamentos", 90], ["valor (R$)", 400], ["saldo (R$)", 500]),
+      row(["01/12", 20], ["SALDO ANTERIOR", 90], ["1.000,00", 500]),
+      row(["05/12", 20], ["REMUNERACAO/SALARIO", 90], ["6.500,00", 400]),
+      row(["SISPAG IMOBILIARIA", 90], ["-", 392], ["1.900,00", 400]),
+      row(["SALDO DO DIA", 90], ["5.600,00", 500]),
+      row(["22/12", 20], ["PIX TRANSF MARCOS L 22/12", 90], ["-180,00", 400]),
+      row(["SALDO DO DIA", 90], ["5.420,00", 500]),
+      row(["Total de saídas", 20], ["-2.080,00", 400]),
+      row(["lançamentos futuros", 20]), row(["31/12/2026", 20], ["SEGURO", 90], ["-99,00", 400]),
+    ], TODAY);
+    expect(s.lines).toEqual([
+      { date: "2026-12-05", amount: 6500, description: "REMUNERACAO/SALARIO" }, { date: "2026-12-05", amount: -1900, description: "SISPAG IMOBILIARIA" },
+      { date: "2026-12-22", amount: -180, description: "PIX TRANSF MARCOS L 22/12" }]);
+    expect(checkStatement(s)).toEqual({ status: "ok" });
+    expect(checkStatement({ ...s, lines: s.lines.slice(0, 2) })).toMatchObject({ status: "mismatch", difference: -180 });
+  });
+
+  it("PDF: colunas separadas de entrada e saída, com saldo em cada linha, do mais novo para o mais antigo", () => {
+    const s = parsePdfRows([
+      row(["Data", 20], ["Histórico", 90], ["Entradas", 300], ["Saídas", 400], ["Saldo", 500]),
+      row(["12/12/2026", 20], ["MERCADO", 90], ["412,90", 400], ["587,10", 500]),
+      row(["11/12/2026", 20], ["PIX RECEBIDO", 90], ["1.000,00", 300], ["1.000,00", 500]),
+    ], TODAY);
+    expect(s.lines.map((l) => l.amount)).toEqual([-412.9, 1000]);
+    const t = parsePdfRows([
+      row(["12/12/2026", 20], ["MERCADO", 90], ["-412,90", 400], ["587,10", 500]),
+      row(["11/12/2026", 20], ["PIX RECEBIDO", 90], ["1.000,00", 400], ["1.000,00", 500]),
+    ], TODAY);
+    expect(t.lines.map((l) => l.amount)).toEqual([-412.9, 1000]);
+    expect(checkStatement(t)).toEqual({ status: "ok" });
+  });
+});
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const ctx = (o: Record<string, any> = {}): ClassifyContext => ({
+  account: { id: "itau", name: "Itaú", archived: false } as any,
+  accounts: [{ id: "itau", name: "Itaú" }, { id: "poup", name: "Poupança" }] as any,
+  categories: [{ id: "mer", name: "Supermercado", kind: "expense" }, { id: "laz", name: "Lazer", kind: "expense" }] as any,
+  transfers: [], invoices: [], stored: [],
+  ...o,
+  data: {
+    incomes: [{ id: "sal", name: "Salário", amount: 6500, in_budget: true, active: true, frequency: "monthly", start_date: "2026-12-01", end_date: null, pay_day: 5 }],
+    recurring: [
+      { id: "alu", name: "Aluguel", amount: 1900, kind: "expense", day_of_month: 5, start_date: "2026-01-01", end_date: null },
+      { id: "luz", name: "Energia", amount: 210, kind: "expense", day_of_month: 15, start_date: "2026-01-01", end_date: null }],
+    commitments: [], debts: [], investments: [], transactions: [], settings: null, payments: [],
+    cards: [{ id: "k", name: "Visa", closing_day: 5, due_day: 15 }], cardPayments: [], ...(o["data"] ?? {}),
+  } as any,
+});
+const l = (date: string, description: string, amount: number) => ({ date: `2026-${date}`, description, amount });
+const run = (lines: ReturnType<typeof l>[], o = {}) => classifyStatement(lines, ctx(o));
+
+describe("separação do extrato", () => {
+  it("reconhece salário, contas fixas e fatura sem criar gasto", () => {
+    const { rows } = run([l("12-05", "REMUNERACAO/SALARIO", 6500), l("12-05", "SISPAG IMOBILIARIA", -1900), l("12-15", "DA ENEL 99812", -214.37), l("12-15", "PAG CARTAO CREDITO", -900)]);
+    expect(rows.map((r) => r.group)).toEqual(["known", "known", "known", "known"]);
+    expect(rows.map((r) => r.choice)).toEqual([
+      { do: "linked", income: "sal" }, { do: "payment", type: "recurring", id: "alu", month: "2026-12" },
+      { do: "payment", type: "recurring", id: "luz", month: "2026-12" }, { do: "invoice", card: "k", month: "2026-12" }]);
+    expect(summarizeReview(rows)).toMatchObject({ expenses: 0, incomes: 0, known: 4 });
+  });
+
+  it("conta paga no começo do mês seguinte quita o mês do vencimento", () => {
+    const { rows } = run([l("11-05", "ALUGUEL", -1900), l("12-02", "ALUGUEL", -1900)]);
+    expect(rows.map((r) => (r.choice as any).month)).toEqual(["2026-11", "2026-12"]);
+  });
+
+  it("valor muito diferente do cadastro não é tratado como a conta fixa", () => {
+    expect(run([l("12-15", "ENEL", -900)]).rows[0]!.group).toBe("out");
+  });
+
+  it("salário em duas partes pergunta em vez de somar de novo", () => {
+    const { rows } = run([l("12-20", "ADIANTAMENTO SALARIO", 2600)]);
+    expect(rows[0]).toMatchObject({ group: "ask", choice: null });
+    expect(rows[0]!.question!.options[0]!.choice).toEqual({ do: "linked", income: "sal" });
+  });
+
+  it("pergunta quando é Pix para pessoa, mas não quando é estabelecimento", () => {
+    const { rows } = run([l("12-22", "PIX TRANSF MARCOS L 22/12", -180), l("12-12", "RSCSS MERC BAIRRO", -412.9), l("12-14", "PIX TRANSF CARLA M", 120)]);
+    expect(rows.map((r) => r.group)).toEqual(["ask", "out", "in"]);
+    expect(rows[0]!.question!.options.map((o) => o.label)).toContain("Foi para Poupança");
+    expect(rows[1]!.choice).toEqual({ do: "expense", category: "mer" });
+  });
+
+  it("não repete o que já foi importado, mas aceita um segundo gasto igual no mesmo dia", () => {
+    const stored = [{ account_id: "itau", date: "2026-12-12", amount: "-10.00", position: 1, merchant_key: "X" }];
+    const { rows, duplicates } = run([l("12-12", "ONIBUS", -10), l("12-12", "ONIBUS", -10)], { stored });
+    expect(duplicates).toHaveLength(1);
+    expect(rows.map((r) => r.position)).toEqual([2]);
+    expect(run([l("12-12", "ONIBUS", -10)], { stored: [{ ...stored[0], account_id: "poup" }] }).duplicates).toHaveLength(0);
+  });
+
+  it("reconhece o lançamento e a transferência já registrados à mão, uma vez cada", () => {
+    const { rows } = run([l("12-13", "RSCSS MERC BAIRRO", -50), l("12-13", "RSCSS MERC BAIRRO", -50), l("12-10", "TED 0403 A SOUZA", -1500)], {
+      transfers: [{ id: "tr", from_account_id: "itau", to_account_id: "poup", amount: 1500, date: "2026-12-10" }],
+      data: { transactions: [{ id: "m", description: "Feira", amount: 50, kind: "expense", date: "2026-12-12", account_id: "itau", credit_card_id: null, paid: true }] },
+    });
+    expect(rows.map((r) => r.choice!.do)).toEqual(["existing", "expense", "existingTransfer"]);
+  });
+
+  it("lembra a categoria escolhida antes para o mesmo lugar", () => {
+    const { rows } = run([l("12-22", "PIX TRANSF MARCOS L 22/12", -180)], {
+      stored: [{ account_id: "itau", date: "2026-11-22", amount: -90, position: 1, merchant_key: merchantKey("PIX TRANSF MARCOS L 22/11"), transaction_id: "t0" }],
+      data: { transactions: [{ id: "t0", description: "x", amount: 90, kind: "expense", date: "2026-11-22", category_id: "laz", account_id: "itau" }] },
+    });
+    expect(rows[0]).toMatchObject({ group: "out", choice: { do: "expense", category: "laz" } });
+  });
+
+  it("aplicação automática fica de fora", () => {
+    expect(run([l("12-12", "APLIC AUT MAIS", -300)]).rows[0]!.group).toBe("skip");
+  });
+
+  it("limpa o nome e monta o que vai para o banco", () => {
+    expect(prettyTitle("RSCSS MERC BAIRRO 12/12")).toBe("Merc Bairro");
+    expect(prettyTitle("PIX TRANSF CARLA M")).toBe("Pix Carla M");
+    const r = run([l("12-15", "ENEL", -214.37)]).rows[0]!;
+    expect(toPayload(r, r.choice!)).toMatchObject({ action: "payment", source_type: "recurring", ref: "luz", month_key: "2026-12", amount: -214.37 });
+  });
+});
+
+describe("efeito nos cálculos", () => {
+  it("valor real só no mês pago", () => {
+    const data = { ...ctx().data, payments: [{ source_type: "recurring", source_id: "luz", month_key: "2026-12", paid_at: "2026-12-15T15:00:00Z", amount: 214.37 }] } as any;
+    const luz = (mi: number) => calculateMonthlyBalance(data, mi).items.find((i) => i.refId === "luz")!.amount;
+    expect([luz(monthIndexOf("2026-12-01")), luz(monthIndexOf("2027-01-01"))]).toEqual([214.37, 210]);
+  });
+  it("salário, conta fixa e fatura do extrato mudam o saldo; o que é anterior ao saldo informado não", () => {
+    const moves = [
+      ...statementMovements([
+        { action: "linked", account_id: "a", date: "2026-12-05", amount: 6500 }, { action: "payment", account_id: "a", date: "2026-12-06", amount: -1900 },
+        { action: "payment", account_id: "a", date: "2026-11-06", amount: -1900 }, { action: "transaction", account_id: "a", date: "2026-12-07", amount: -50 }]),
+      ...invoicePaymentsForBalance([], [{ credit_card_id: "k", reference_month: "2026-12", paid_on: "2026-12-15", account_id: "a", paid_amount: 900 }]),
+    ];
+    expect(calculateAccountBalances([{ id: "a", opening_balance: 100, opening_date: "2026-12-01" }], [], TODAY, moves).get("a")).toBe(3800);
+  });
+});

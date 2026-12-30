@@ -51,6 +51,11 @@ Valide sempre com build, testes e a tela real, e diga o que não foi testado.
 - **Planejamento não é saldo bancário.** Projeções e acumulados são apresentados como planejamento.
 - **Simulações nunca alteram dados reais.**
 - **Cada família vê apenas os próprios dados** (RLS por `user_id`).
+- **Importar extrato** (`/importar`, `src/lib/statement/`): o arquivo é lido no aparelho e nada é gravado sem confirmação.
+  Salário, conta fixa e fatura reconhecidos só atualizam o que existe. Conta fixa com valor diferente muda só aquele mês
+  (`obligation_payments.amount`). Cada linha fica em `statement_lines`, que evita repetição, move o saldo da conta
+  (`statementMovements`) e permite desfazer. Gravar e desfazer passam por `import_statement` e `undo_statement_import`.
+- **Categoria** pode ser criada onde é escolhida (`NewCategory`). O app não escolhe "Outros" no lugar da pessoa.
 - **Guia inicial obrigatório** (`src/lib/setup.ts`, `/onboarding`): abre enquanto faltar membro, renda, conta ou despesa
   fixa, mesmo com `onboarding_completed_at` preenchido. Sem despesa fixa é declarado em
   `profiles.custom_fields.sem_despesa_fixa`. Membro convidado não passa pelo guia. Motivo: sem esses dados as telas ficam vazias.

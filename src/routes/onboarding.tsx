@@ -1,6 +1,6 @@
 import { createFileRoute, redirect, useNavigate, useRouter } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Check, Plus, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MoneyInput } from "@/components/app/MoneyInput";
+import { NewCategory } from "@/components/app/NewCategory";
 import { Orbit } from "@/components/app/Orbit";
 import { Chips } from "@/components/app/Segmented";
 import { Empty } from "@/components/app/ui";
@@ -16,7 +17,7 @@ import { customFields, ensureCategories, fetchSetup, needsGuide } from "@/lib/da
 import { useTable, useTableMutations } from "@/lib/data/tables";
 import { useFinance } from "@/lib/data/useFinance";
 import { calculateAccountBalances, calculateMonthlyBalance, currentMonthIndex, monthIndexToDate, monthKey, todaySaoPaulo } from "@/lib/finance/engine";
-import type { Account, CreditCard, Income, Member, Recurring, Settings } from "@/lib/finance/types";
+import type { Account, Category, CreditCard, Income, Member, Recurring, Settings } from "@/lib/finance/types";
 import { money } from "@/lib/format";
 import { formatCpf, formatPhone, isValidCpf, onlyDigits } from "@/lib/masks";
 import { FIXED_SUGGESTIONS, SETUP_STEPS, firstStep } from "@/lib/setup";
@@ -336,6 +337,15 @@ function ExpensesStep({ userId, back, next }: Nav & { userId: string }) {
   const passed = !!day && Number(day) <= Number(today.slice(8, 10));
   const paid = paidChoice ?? "sim";
   const others = data.commitments.length + data.debts.length;
+  const categories = (useTable<Category>("categories").data ?? []).filter((c) => c.kind === "expense");
+  const [pickedCategory, setCategory] = useState("");
+  const suggested = FIXED_SUGGESTIONS.find((s) => s.name === name.trim())?.category;
+  const category = pickedCategory || (categories.find((c) => c.name === suggested)?.id ?? "");
+  const qc = useQueryClient();
+  // As categorias iniciais precisam existir antes de a pessoa escolher ou criar outra.
+  useEffect(() => {
+    ensureCategories().then(() => qc.invalidateQueries({ queryKey: ["categories"] }), (e: Error) => toast.error("Não foi possível carregar as categorias", { description: e.message }));
+  }, [qc]);
   const step = useStep({
     dirty: !!name.trim() || amount != null, done: recurring.length + others > 0, next, need: "Cadastre pelo menos uma despesa fixa, ou avise que não tem nenhuma.",
     add: async () => {
@@ -344,16 +354,15 @@ function ExpensesStep({ userId, back, next }: Nav & { userId: string }) {
       if (!day) return "Informe o dia do vencimento.";
       const problem = dayProblem(day);
       if (problem) return problem;
-      const categories = await ensureCategories();
-      const wanted = FIXED_SUGGESTIONS.find((s) => s.name === name.trim())?.category ?? "Outros";
+      if (!category) return "Escolha a categoria, ou crie uma nova.";
       const mi = currentMonthIndex();
       const row = (await insert.mutateAsync({
         name: name.trim(), amount, kind: "expense", day_of_month: Number(day), start_date: monthIndexToDate(mi),
-        category_id: categories.find((c) => c.kind === "expense" && c.name === wanted)?.id ?? null,
+        category_id: category,
       })) as { id: string };
       // Limpa antes de marcar como paga: se a marcação falhar, repetir não duplica a despesa.
       const wasPaid = passed && paid === "sim";
-      setName(""); setAmount(null); setDay(""); setPaid(null);
+      setName(""); setAmount(null); setDay(""); setPaid(null); setCategory("");
       if (wasPaid) await payments.insert.mutateAsync({ source_type: "recurring", source_id: row.id, month_key: monthKey(mi) });
       return null;
     },
@@ -379,6 +388,9 @@ function ExpensesStep({ userId, back, next }: Nav & { userId: string }) {
       <form className="max-w-xl space-y-6" onSubmit={(e) => { e.preventDefault(); step.add(); }}>
         <div className="space-y-2"><Label>Escolha uma</Label><Chips clearable label="Sugestões" options={options} value={name} onChange={setName} /></div>
         <Field id="e-name" label="Ou digite o nome"><Input id="e-name" className="h-11 max-w-md" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <div className="space-y-2"><Label>Categoria</Label>
+          <Chips label="Categoria" options={categories.map((c) => ({ value: c.id, label: c.name }))} value={category} onChange={setCategory} />
+          <NewCategory onCreated={setCategory} /></div>
         <Field id="e-amount" label="Valor em reais" hint="Se varia, como a conta de luz, use a média."><MoneyInput big id="e-amount" value={amount} onChange={setAmount} /></Field>
         <Field id="e-day" label="Dia do vencimento"><DayInput id="e-day" value={day} onChange={setDay} /></Field>
         {passed && <div className="space-y-2"><Label>A deste mês já foi paga?</Label><Chips label="Já foi paga" options={[{ value: "sim", label: "Sim" }, { value: "nao", label: "Ainda não" }]} value={paid} onChange={setPaid} /></div>}

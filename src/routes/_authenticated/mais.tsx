@@ -22,7 +22,8 @@ const GROUPS = [
   ] },
   { title: "Sistema", items: [
     { to: "/relatorios", label: "Relatórios", text: "Gastos por categoria, por pessoa e por mês" },
-    { to: "/configuracoes", label: "Configurações", text: "Meta de guardar, categorias e aparência" },
+    { to: "/configuracoes", hash: "categorias", label: "Categorias", text: "Criar, renomear e excluir" },
+    { to: "/configuracoes", hash: "", label: "Configurações", text: "Meta de guardar, nome da família e aparência" },
   ] },
 ] as const;
 
@@ -42,7 +43,7 @@ function Page() {
           <section key={g.title}>
             <h2 className="mb-1 text-sm text-muted-foreground">{g.title}</h2>
             {g.items.map((i) => (
-              <Link key={i.to} to={i.to} className="line press"><span className="grow text-lg">{i.label}<small>{i.text}</small></span><ChevronRight className="size-4 text-muted-foreground" /></Link>
+              <Link key={i.label} to={i.to} {...("hash" in i && i.hash ? { hash: i.hash } : {})} className="line press"><span className="grow text-lg">{i.label}<small>{i.text}</small></span><ChevronRight className="size-4 text-muted-foreground" /></Link>
             ))}
           </section>
         ))}

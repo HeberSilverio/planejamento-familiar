@@ -19,6 +19,8 @@ export type Simulation = Row<"simulations">;
 export type SimulationItem = Row<"simulation_items">;
 export type Settings = Row<"user_settings">;
 export type Mission = Row<"missions">;
+export type StoredLine = Row<"statement_lines">;
+export type StatementImport = Row<"statement_imports">;
 export type ObligationPayment = Row<"obligation_payments">;
 export type MemberMission = Row<"member_missions">;
 export type GamificationProfile = Row<"gamification_profiles">;
@@ -42,7 +44,7 @@ export interface FinanceData {
   payments?: ObligationPayment[] | undefined;
   /** Cartões e pagamentos de fatura: definem o status dos itens pagos no cartão. */
   cards?: CreditCard[] | undefined;
-  cardPayments?: { credit_card_id: string; reference_month: string; paid_on: string | null }[] | undefined;
+  cardPayments?: { credit_card_id: string; reference_month: string; paid_on: string | null; id?: string }[] | undefined;
 }
 
 export type HealthStatus = "positivo" | "atencao" | "negativo";
