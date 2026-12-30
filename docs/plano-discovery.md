@@ -1,20 +1,20 @@
-# Horizonte — plano de reestruturação, banco novo e deploy
+# Discovery — plano de reestruturação, banco novo e deploy
 
 Status: **plano para aprovação**. Nenhuma migração foi aplicada e nenhum código foi alterado ainda.
 
 ## 1. Decisões que preciso de você antes de começar
 
-1. **Nome do domínio** do app na VPS (ex.: `horizonte.seudominio.com.br`).
-2. **Imagem no Docker Hub**: namespace e nome (ex.: `seuusuario/horizonte`).
+1. **Nome do domínio** do app na VPS (ex.: `discovery.seudominio.com.br`).
+2. **Imagem no Docker Hub**: namespace e nome (ex.: `seuusuario/discovery`).
 3. **Nome da frente BrosAI**: o documento `explicacao.md` diz "PJ Brow AI", o painel de referência diz "BrosAI". Qual é o correto?
-4. **Lovable**: manter o repositório conectado ao Lovable ou desligar a sincronização? Se desligar, a regra do `AGENTS.md` sobre não reescrever histórico deixa de ser necessária, e o código pode ser alterado sem o Lovable sobrescrever.
-5. **Dados atuais**: começar do zero no Supabase novo ou importar os lançamentos do Supabase antigo (Lovable Cloud)?
+4. **Plataforma anterior**: o código já foi desacoplado da plataforma anterior (ver seção 2). Confirme se não há mais nenhuma sincronização com ela.
+5. **Dados atuais**: começar do zero no Supabase novo ou importar os lançamentos do banco antigo, ao qual não há acesso?
 6. **Open Finance** (consulta automática de saldo nos bancos): fica para uma fase posterior, porque exige contrato com um agregador e consentimento de cada banco. Enquanto isso, importação de extrato (OFX ou CSV) cobre a mesma necessidade. Aceita essa ordem?
 
 ## 2. Diagnóstico do código atual
 
 - Não há `createServerFn` nem server functions no `src/`. O app funciona como SPA que só consome o Supabase pelo navegador. Isso permite um build estático, igual ao `client-hub`, servido por nginx.
-- Pontos acoplados ao Lovable que precisam sair: `@lovable.dev/vite-tanstack-config` (o `vite.config.ts` depende dele e, por padrão, gera o build para Cloudflare), `@lovable.dev/cloud-auth-js` e `src/integrations/lovable/`, `lovable-error-reporting.ts`, e o `project_id` do Lovable no `supabase/config.toml`.
+- Desacoplamento já feito: configuração do Vite sem pacote de terceiros, login Google pelo Supabase, remoção de `src/integrations/lovable/`, do relatório de erro externo e do `project_id` antigo.
 - `src/integrations/supabase/types.ts` é gerado a partir do banco atual. Precisa ser regenerado a partir do Supabase novo.
 - Migrações existentes: `drizzle/migrations/0000` (base completa), `0001` (status de pagamento e frequência de renda), `0002` (vazia) e `supabase/schema.sql` (estado mais recente, com `obligation_payments` e `envelope_pct`). Vou consolidar tudo em um único conjunto ordenado, sem reaproveitar o `0002` vazio.
 
@@ -24,7 +24,7 @@ Convenção do `client-hub`: nomes com timestamp (`AAAAMMDDHHMMSS_descricao.sql`
 
 | Migração | Conteúdo |
 |---|---|
-| `0001_baseline` | Estrutura atual consolidada a partir do `schema.sql`, sem objetos específicos do Lovable |
+| `0001_baseline` | Estrutura atual consolidada a partir do `schema.sql` |
 | `0002_frentes` | Frentes (contextos): `pessoal`, `casa`, `pj`, `reembolsavel`. Todo lançamento tem `frente_id`, independente da conta ou do cartão de pagamento |
 | `0003_contas_saldo` | Contas com tipo (corrente, poupança, carteira), `saldo_inicial` e `data_saldo_inicial`. Saldo calculado pelos lançamentos, não digitado |
 | `0004_cartoes_faturas` | Cartões com `closing_day`, `due_day` e limite. Tabela `faturas` por cartão e mês. Compra cai na fatura seguinte conforme o fechamento. Pagamento da fatura sai de uma conta |
@@ -39,7 +39,7 @@ Seeds: apenas categorias e frentes padrão. Nenhum dado pessoal.
 
 ## 4. Regras do motor (`src/lib/finance/engine.ts`)
 
-Mantém as regras atuais do `AGENTS.md` (pagamento por ocorrência, caixa separado de competência) e adiciona:
+Mantém as regras de negócio do `CLAUDE.md` (pagamento por ocorrência, caixa separado de competência) e adiciona:
 
 - **Saldo por conta:** saldo em uma data = saldo inicial + entradas − saídas até essa data, por conta.
 - **Cartão:** a compra não sai da conta. Entra na fatura do mês de vencimento conforme o fechamento. A fatura sai da conta no vencimento.
@@ -90,7 +90,7 @@ Simulações ficam separadas dos dados reais, como já previsto.
 | Fase | Entrega | Validação |
 |---|---|---|
 | 0 | Decisões da seção 1; Supabase novo criado por você | Você confirma as migrações aplicadas |
-| 1 | Desacoplar do Lovable; build estático; Dockerfile, stack e `/health` | App no ar no domínio com login, sem dados |
+| 1 | Desacoplamento concluído; Dockerfile, stack e `/health` | App no ar no domínio com login, sem dados |
 | 2 | Migrações 0001–0005 e motor de contas, cartões e transferências | Testes do motor passam |
 | 3 | Envelopes com empréstimo e alertas (0006) | Teste de estouro de envelope |
 | 4 | Recorrências esperadas, reembolsáveis e caixa-preta (0007–0009) | Conciliação manual de amostra |

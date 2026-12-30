@@ -10,9 +10,9 @@ import { money, compactMoney } from "@/lib/format";
 export const Route = createFileRoute("/_authenticated/relatorios")({
   head: () => ({
     meta: [
-      { title: "Relatórios — Lar.Contas" },
+      { title: "Relatórios — Discovery" },
       { name: "description", content: "Gastos por categoria, por membro e evolução mensal da família." },
-      { property: "og:title", content: "Relatórios — Lar.Contas" },
+      { property: "og:title", content: "Relatórios — Discovery" },
       { property: "og:description", content: "Gastos por categoria, por membro e evolução mensal da família." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -62,7 +62,7 @@ function Page() {
 
   return (
     <>
-      <PageHeader eyebrow="Lar.Contas" title="Relatórios">
+      <PageHeader eyebrow="Discovery" title="Relatórios">
         <select value={mi} onChange={(e) => setMi(Number(e.target.value))} className="glass px-3 py-2 text-sm bg-transparent">
           {Array.from({ length: 12 }, (_, i) => now - i).map((m) => (
             <option key={m} value={m} className="bg-background">{monthLabel(m, true)}</option>

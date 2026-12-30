@@ -16,9 +16,9 @@ import { money, signedMoney, compactMoney } from "@/lib/format";
 export const Route = createFileRoute("/_authenticated/simulador")({
   head: () => ({
     meta: [
-      { title: "Simulador E se...? — Lar.Contas" },
+      { title: "Simulador E se...? — Discovery" },
       { name: "description", content: "Teste cenários financeiros sem alterar os dados reais da família." },
-      { property: "og:title", content: "Simulador E se...? — Lar.Contas" },
+      { property: "og:title", content: "Simulador E se...? — Discovery" },
       { property: "og:description", content: "Teste cenários financeiros sem alterar os dados reais da família." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -50,7 +50,7 @@ function Page() {
 
   return (
     <>
-      <PageHeader eyebrow="Lar.Contas" title="Simulador E se...?" />
+      <PageHeader eyebrow="Discovery" title="Simulador E se...?" />
       <p className="text-sm text-muted-foreground mb-6">Os cenários nunca alteram seus dados reais — servem só para comparar.</p>
       {impact.base[0] && (
         <Panel title="De qual envelope sai esta compra?" className="mb-6">

@@ -12,9 +12,9 @@ import { money, compactMoney } from "@/lib/format";
 export const Route = createFileRoute("/_authenticated/planejamento")({
   head: () => ({
     meta: [
-      { title: "Planejamento — Lar.Contas" },
+      { title: "Planejamento — Discovery" },
       { name: "description", content: "Orçado vs. realizado e projeção de fluxo de caixa da família para 12 meses." },
-      { property: "og:title", content: "Planejamento — Lar.Contas" },
+      { property: "og:title", content: "Planejamento — Discovery" },
       { property: "og:description", content: "Orçado vs. realizado e projeção de fluxo de caixa da família para 12 meses." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -67,7 +67,7 @@ function Page() {
 
   return (
     <>
-      <PageHeader eyebrow="Lar.Contas" title="Planejamento">
+      <PageHeader eyebrow="Discovery" title="Planejamento">
         <StatusBadge status={cur.status} />
       </PageHeader>
 

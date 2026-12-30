@@ -8,9 +8,9 @@ import { money, dateBR } from "@/lib/format";
 export const Route = createFileRoute("/_authenticated/financeiro")({
   head: () => ({
     meta: [
-      { title: "Financeiro — Lar.Contas" },
+      { title: "Financeiro — Discovery" },
       { name: "description", content: "Contas, cartões, despesas fixas, parcelamentos e lançamentos da família." },
-      { property: "og:title", content: "Financeiro — Lar.Contas" },
+      { property: "og:title", content: "Financeiro — Discovery" },
       { property: "og:description", content: "Contas, cartões, despesas fixas, parcelamentos e lançamentos da família." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -51,7 +51,7 @@ function Page() {
 
   return (
     <>
-      <PageHeader eyebrow="Lar.Contas" title="Financeiro" />
+      <PageHeader eyebrow="Discovery" title="Financeiro" />
       <Panel className="mb-6">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <Stat label="Saldo em contas (opcional)" value={money(balance)} tone="primary" />

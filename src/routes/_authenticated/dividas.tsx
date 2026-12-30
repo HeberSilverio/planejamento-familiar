@@ -9,9 +9,9 @@ import { money } from "@/lib/format";
 export const Route = createFileRoute("/_authenticated/dividas")({
   head: () => ({
     meta: [
-      { title: "Dívidas — Lar.Contas" },
+      { title: "Dívidas — Discovery" },
       { name: "description", content: "Saldo devedor, quitação e estratégias Bola de Neve e Avalanche." },
-      { property: "og:title", content: "Dívidas — Lar.Contas" },
+      { property: "og:title", content: "Dívidas — Discovery" },
       { property: "og:description", content: "Saldo devedor, quitação e estratégias Bola de Neve e Avalanche." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -45,7 +45,7 @@ function Page() {
 
   return (
     <>
-      <PageHeader eyebrow="Lar.Contas" title="Dívidas" />
+      <PageHeader eyebrow="Discovery" title="Dívidas" />
       <Panel className="mb-6">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <Stat label="Saldo devedor" value={money(totals.remaining)} tone="destructive" />

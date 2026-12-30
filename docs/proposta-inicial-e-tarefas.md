@@ -1,4 +1,4 @@
-# Lar.Contas — proposta inicial e tarefas
+# Discovery — proposta inicial e tarefas
 
 Documento consolidado em 29/12/2026 a partir da especificação inicial enviada por Héber, do plano de telas existente e das decisões financeiras registradas no projeto.
 
@@ -17,8 +17,8 @@ O README atual é uma apresentação genérica do projeto, não o plano inicial 
 
 Os documentos abaixo são anexos da conversa e não estão copiados na íntegra nesta pasta:
 
-1. **Tarefa para o Lovable — Aplicativo de Planejamento Financeiro Familiar + Gamificação**: especificação inicial, com 44 seções.
-2. **Tarefa para o Lovable — Corrigir o motor financeiro do Lar.Contas**: revisão das regras de receitas, pagamentos por ocorrência e vencimentos.
+1. **Tarefa de implementação — Aplicativo de Planejamento Financeiro Familiar + Gamificação**: especificação inicial, com 44 seções.
+2. **Tarefa de implementação — Corrigir o motor financeiro do Discovery**: revisão das regras de receitas, pagamentos por ocorrência e vencimentos.
 3. **AUDITORIA DO PROJETO — PLANEJAMENTO FINANCEIRO FAMILIAR**: roteiro de investigação e evolução do motor, telas, envelopes e fluxo de caixa.
 
 Este arquivo é uma consolidação, não uma reprodução integral desses anexos nem uma nova auditoria do aplicativo.
@@ -63,7 +63,7 @@ O diferencial proposto é um **motor de planejamento financeiro**, e não apenas
 
 A especificação inicial pediu React, TypeScript, Vite, Tailwind CSS, persistência, Recharts, React Router, formulários com validação e componentes reutilizáveis.
 
-O projeto utiliza **React, TypeScript, Vite, Tailwind CSS, Recharts e Lovable Cloud**, com **TanStack Start e TanStack Router** para estrutura e navegação. Portanto, a solicitação original de React Router não corresponde ao roteador adotado no projeto.
+O projeto utiliza **React, TypeScript, Vite, Tailwind CSS, Recharts e Supabase**, com **TanStack Start e TanStack Router** para estrutura e navegação. Portanto, a solicitação original de React Router não corresponde ao roteador adotado no projeto.
 
 ## 4. Ordem original de implementação
 

@@ -1,0 +1,68 @@
+# Discovery: instruções do projeto
+
+Planejamento financeiro familiar e pessoal, com projeções de 6 meses a 5 anos, simulações de compra e controle
+por envelopes. Responda sempre em português.
+
+## Objetivo (estrela-guia)
+Famílias vivem dentro da sua renda e guardam dinheiro para o seu futuro. Métrica: famílias cujo mês fecha com saldo
+positivo, contadas a cada mês.
+
+## Tecnologias e pastas
+- **Frontend e servidor:** React 19, TanStack Start e TanStack Router (`src/routes/`, rotas por arquivo), Tailwind CSS,
+  Recharts e React Query. Build com Vite e Nitro (`preset: node-server`).
+- **Backend:** Supabase (PostgreSQL com RLS e Auth). O app consome o Supabase direto pelo navegador.
+- **Motor financeiro:** `src/lib/finance/engine.ts`, com tipos em `src/lib/finance/types.ts`.
+- **Acesso aos dados:** `src/lib/data/`. **Componentes compartilhados:** `src/components/app/`.
+- **Banco:** `supabase/schema.sql` (estado de referência) e `supabase/migrations/` (migrações ordenadas).
+- **Documentação:** `docs/` e o plano de reestruturação em `docs/plano-discovery.md`.
+
+## Comandos
+| Comando | O que faz |
+|---|---|
+| `npm install --legacy-peer-deps` | instala as dependências (o lockfile é `package-lock.json`) |
+| `npm run dev` | ambiente local (Vite) |
+| `npm run build` | build de produção em `.output/` |
+| `npx vitest run` | roda a suíte de testes (motor, fluxo de caixa, envelopes e rotas) |
+| `npx tsc --noEmit` | checagem de tipos |
+| `npm run lint` | ESLint |
+
+Valide sempre com build, testes e a tela real, e diga o que não foi testado.
+
+## Regras de negócio (não mudar sem combinar)
+- **Status de pagamento por ocorrência:** despesa avulsa usa `transactions.paid`. Ocorrência mensal de recorrente,
+  compromisso ou dívida é paga quando existe linha em `obligation_payments` (`source_type`, `source_id`, `month_key`).
+  Motivo: pagar um mês nunca marca outro, e nenhuma linha precisa ser gerada antes.
+- **Matemática centralizada:** renda, saldo, vencimentos e totais ficam em `src/lib/finance/engine.ts`, com testes em
+  `src/test/`. As telas não calculam totais. Motivo: Dashboard, Família e Planejamento precisam sempre bater.
+- **Caixa e competência separados:** `projectCashFlow` (caixa) é diferente de `calculateMonthlyBalance` (competência).
+  Conta vencida sai do caixa só no mês do `paid_at` efetivo e, enquanto estiver vencida, só reduz o `liquid`. Motivo:
+  conta paga com atraso deve contar exatamente uma vez e nunca sumir.
+- **Envelopes:** cada categoria de despesa guarda `envelope_pct`. `calculateEnvelopes` calcula teto = renda do mês ×
+  percentual e gasto a partir dos itens de despesa do mesmo mês. Motivo: envelopes usam os mesmos números das outras telas.
+- **Planejamento não é saldo bancário.** Projeções e acumulados são apresentados como planejamento.
+- **Simulações nunca alteram dados reais.**
+- **Cada família vê apenas os próprios dados** (RLS por `user_id`).
+
+Em evolução (ver `docs/plano-discovery.md`): contas com saldo calculado, cartões com fatura pelo fechamento, frentes
+(Pessoal, Casa, PJ, Reembolsável), transferências e pró-labore, empréstimo entre envelopes com alerta, recorrências
+esperadas com conciliação e caixa-preta.
+
+## Fluxo de implementação
+- Pedidos de implementação seguem a skill `implementation-orchestrator` (`.claude/skills/`): quebra em itens, telas
+  aprovadas quando houver tela, verificação do que precisa estar conectado, plano em arquivo e execução item por item.
+- No fim de cada implementação, use a skill `entrega-da-implementacao`: relatório ✅/❌ e prints da tela real.
+- Planos em `docs/implementation/AAAA-MM-DD-<assunto>.md`. Lições em `docs/licoes.md` (leia antes, se existir).
+
+## Migrações
+- Nunca edite uma migração já aplicada: crie outra com `YYYYMMDDHHMMSS_descricao.sql`.
+- Toda tabela nova tem `user_id`, RLS ativo e políticas de select, insert, update e delete para o dono.
+
+## Deploy
+- Plano de deploy em `docs/plano-discovery.md` (seção 7): imagem Docker, stack no Portainer e Traefik na VPS da Hetzner.
+- Só publique em produção com confirmação de quem pediu.
+- Nenhuma chave `service_role` ou segredo de servidor entra no build nem em variável `VITE_*`.
+
+## Nunca
+- Commitar ou mostrar valores do `.env`, tokens ou senhas. O `.env` é local e está no `.gitignore`; use `.env.example`.
+- Usar a chave `service_role` do Supabase no frontend.
+- Apagar ou alterar dados financeiros reais, ou desfazer mudança alheia, sem pedido explícito.

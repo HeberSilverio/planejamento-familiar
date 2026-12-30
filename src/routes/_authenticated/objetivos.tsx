@@ -9,9 +9,9 @@ import { money, dateBR } from "@/lib/format";
 export const Route = createFileRoute("/_authenticated/objetivos")({
   head: () => ({
     meta: [
-      { title: "Objetivos — Lar.Contas" },
+      { title: "Objetivos — Discovery" },
       { name: "description", content: "Metas da família com progresso, aporte mensal e previsão de conclusão." },
-      { property: "og:title", content: "Objetivos — Lar.Contas" },
+      { property: "og:title", content: "Objetivos — Discovery" },
       { property: "og:description", content: "Metas da família com progresso, aporte mensal e previsão de conclusão." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -29,7 +29,7 @@ function Page() {
 
   return (
     <>
-      <PageHeader eyebrow="Lar.Contas" title="Objetivos" />
+      <PageHeader eyebrow="Discovery" title="Objetivos" />
       <Panel className="mb-6">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <Stat label="Já guardado" value={money(saved)} tone="primary" />

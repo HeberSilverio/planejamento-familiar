@@ -12,9 +12,9 @@ import { money, dateBR } from "@/lib/format";
 export const Route = createFileRoute("/_authenticated/compras")({
   head: () => ({
     meta: [
-      { title: "Compras planejadas — Lar.Contas" },
+      { title: "Compras planejadas — Discovery" },
       { name: "description", content: "Lista de desejos da família com análise de quando cada compra cabe no orçamento." },
-      { property: "og:title", content: "Compras planejadas — Lar.Contas" },
+      { property: "og:title", content: "Compras planejadas — Discovery" },
       { property: "og:description", content: "Lista de desejos da família com análise de quando cada compra cabe no orçamento." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -58,7 +58,7 @@ function Page() {
 
   return (
     <>
-      <PageHeader eyebrow="Lar.Contas" title="Compras planejadas" />
+      <PageHeader eyebrow="Discovery" title="Compras planejadas" />
       <Panel className="mb-6">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <Stat label="Pode gastar este mês" value={money(safe)} tone="primary" />

@@ -10,9 +10,9 @@ import type { Income as IncomeRow } from "@/lib/finance/types";
 export const Route = createFileRoute("/_authenticated/familia")({
   head: () => ({
     meta: [
-      { title: "Família — Lar.Contas" },
+      { title: "Família — Discovery" },
       { name: "description", content: "Cadastre os membros da família e suas fontes de renda." },
-      { property: "og:title", content: "Família — Lar.Contas" },
+      { property: "og:title", content: "Família — Discovery" },
       { property: "og:description", content: "Cadastre os membros da família e suas fontes de renda." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -36,7 +36,7 @@ function Page() {
 
   return (
     <>
-      <PageHeader eyebrow="Lar.Contas" title="Família" />
+      <PageHeader eyebrow="Discovery" title="Família" />
       <Panel className="mb-6">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <Stat label="Membros" value={members.length} />

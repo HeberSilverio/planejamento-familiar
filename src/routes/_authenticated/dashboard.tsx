@@ -14,9 +14,9 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
     meta: [
-      { title: "Dashboard — Lar.Contas" },
+      { title: "Dashboard — Discovery" },
       { name: "description", content: "Saúde financeira do mês, meta de investimento e próximos meses da família." },
-      { property: "og:title", content: "Dashboard — Lar.Contas" },
+      { property: "og:title", content: "Dashboard — Discovery" },
       { property: "og:description", content: "Saúde financeira do mês, meta de investimento e próximos meses da família." },
     ],
   }),

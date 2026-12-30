@@ -1,4 +1,4 @@
-# Plano de criação das telas — Lar.Contas
+# Plano de criação das telas — Discovery
 
 Legenda: [x] concluído · [ ] pendente
 

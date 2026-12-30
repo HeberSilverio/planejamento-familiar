@@ -1,24 +1,79 @@
-# Planejamento familiar
+# Discovery
 
-Implement exactly the screenshot and nothing else
+Planejamento financeiro familiar e pessoal. O app mostra como o gasto de hoje muda o futuro: saldo do mês, compromissos
+já assumidos, faturas, envelopes por categoria e simulações de compra com plano de economia.
 
-This project was built with [Lovable](https://lovable.dev).
+**Objetivo:** famílias vivem dentro da sua renda e guardam dinheiro para o seu futuro.
 
-## Build with Lovable
+## Funcionalidades
 
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/119fa830-e05c-41d3-9f1f-29a1d8617fa4).
+- **Dashboard** com balanço do mês, saldo projetado e meta de investimento.
+- **Família e renda:** membros, fontes de renda com vigência e participação no orçamento.
+- **Financeiro:** contas, cartões, categorias, despesas recorrentes, compromissos e parcelamentos.
+- **Planejamento:** orçado × realizado e projeção de 12 meses.
+- **Dívidas:** estratégias bola de neve e avalanche.
+- **Compras planejadas:** lista de desejos com viabilidade.
+- **Objetivos:** metas com valor-alvo, aporte mensal e alerta de atraso.
+- **Simulador "E se...?":** cenários que não alteram os dados reais.
+- **Relatórios:** evolução por categoria e membro, com exportação CSV.
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+Em desenvolvimento: frentes (Pessoal, Casa, PJ e Reembolsável), contas com saldo calculado, faturas de cartão,
+envelopes com empréstimo entre categorias, recorrências esperadas, investimentos e gamificação. O plano está em
+[`docs/plano-discovery.md`](docs/plano-discovery.md).
 
-## Development
+## Stack
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+- React 19, TypeScript, TanStack Start e TanStack Router
+- Vite, Tailwind CSS, Recharts e React Query
+- Supabase (PostgreSQL com RLS e Auth)
+- Vitest para testes
 
-```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
+## Como rodar
+
+Você precisa de Node.js 20 ou superior.
+
+```bash
+npm install --legacy-peer-deps
+cp .env.example .env   # preencha com as chaves do seu projeto Supabase
 npm run dev
 ```
+
+| Comando | O que faz |
+|---|---|
+| `npm run dev` | ambiente local |
+| `npm run build` | build de produção em `.output/` |
+| `npx vitest run` | testes |
+| `npx tsc --noEmit` | checagem de tipos |
+
+## Banco de dados
+
+- `supabase/schema.sql` descreve a estrutura completa de referência.
+- `supabase/migrations/` terá as migrações ordenadas para criar o banco do zero no Supabase (ainda não criadas; ver `docs/plano-discovery.md`, seção 3).
+- Todas as tabelas financeiras têm `user_id` e RLS: cada pessoa vê apenas os próprios dados.
+
+## Estrutura
+
+```
+src/
+  routes/            telas (uma por arquivo, rotas do TanStack Router)
+  lib/finance/       motor financeiro e tipos
+  lib/data/          acesso aos dados
+  components/app/    componentes compartilhados das telas
+  integrations/      cliente do Supabase
+  test/              testes do motor e das rotas
+supabase/            schema de referência e migrações
+docs/                proposta, plano de reestruturação e referências
+```
+
+## Variáveis de ambiente
+
+| Variável | Uso |
+|---|---|
+| `VITE_SUPABASE_URL` | URL do projeto Supabase (pública, vai para o navegador) |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | chave publicável do Supabase (pública) |
+| `DATABASE_URL` | conexão do banco para migrações e scripts (nunca no front) |
+
+## Deploy
+
+O plano de deploy está em [`docs/plano-discovery.md`](docs/plano-discovery.md), seção 7: imagem Docker, stack no
+Portainer e Traefik em um Docker Swarm na VPS.
