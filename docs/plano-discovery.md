@@ -79,8 +79,8 @@ Simulações ficam separadas dos dados reais, como já previsto.
 
 ## 7. Deploy na Hetzner (mesmo padrão do `client-hub`)
 
-- **Dockerfile** em dois estágios: build Vite com `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` como build args, e nginx servindo `dist/` com fallback de SPA.
-- **Endpoint `/health`** em nginx, para o healthcheck da stack. O `deploy.sh` do `client-hub` espera esse endpoint e ele não existe no `nginx.conf` daquele projeto.
+- **Dockerfile** em dois estágios (implementado): build Vite com `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` como build args, e runtime Node 22 executando `.output/server/index.mjs`. O app tem renderização no servidor (Nitro `node-server`), então não usa nginx como o `client-hub`.
+- **Endpoint `/health`** (implementado em `src/routes/health.tsx`), usado pelo healthcheck da imagem e da stack.
 - **docker-stack.yml** com rótulos do Traefik (`Host`, `websecure`, `letsencryptresolver`, porta 80), rede externa `network_swarm_public`, `placement` com `node.labels.role == app`, limites de CPU e memória e `update_config` com rollback.
 - **Portainer:** a stack recebe as variáveis de build pelo ambiente. Nenhuma chave de servidor entra no build.
 - **Lições do `client-hub`:** não colocar segredo de servidor em variável `VITE_*`, porque ela vai para o bundle público (o `.env.example` daquele projeto tem um token de API nessa situação). A chave `service_role` nunca entra no front.

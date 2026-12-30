@@ -1,0 +1,55 @@
+# Stack do Discovery para Docker Swarm (Portainer) com Traefik.
+# Variáveis, definidas no Portainer em "Environment variables" da stack:
+#   DISCOVERY_IMAGE  nome da imagem no registro, ex.: seuusuario/discovery
+#   IMAGE_TAG        versão da imagem, ex.: v0.1.0
+#   APP_DOMAIN       domínio público, ex.: discovery.seudominio.com.br
+
+version: "3.9"
+
+services:
+  app:
+    image: ${DISCOVERY_IMAGE:?defina DISCOVERY_IMAGE}:${IMAGE_TAG:-latest}
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - HOST=0.0.0.0
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+      update_config:
+        parallelism: 1
+        delay: 10s
+        failure_action: rollback
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
+      placement:
+        constraints:
+          - node.labels.role == app
+      labels:
+        - traefik.enable=true
+        - traefik.http.routers.discovery.rule=Host(`${APP_DOMAIN:?defina APP_DOMAIN}`)
+        - traefik.http.routers.discovery.entrypoints=websecure
+        - traefik.http.routers.discovery.tls.certresolver=letsencryptresolver
+        - traefik.http.routers.discovery.priority=1
+        - traefik.http.routers.discovery.service=discovery
+        - traefik.http.services.discovery.loadbalancer.server.port=3000
+        - traefik.http.services.discovery.loadbalancer.passHostHeader=true
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - network_swarm_public
+
+networks:
+  network_swarm_public:
+    name: network_swarm_public
+    external: true

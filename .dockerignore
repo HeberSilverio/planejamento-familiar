@@ -1,0 +1,12 @@
+node_modules
+.output
+dist
+.git
+.env
+.env.*
+!.env.example
+.claude
+docs
+todo
+supabase
+*.log
