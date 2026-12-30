@@ -24,6 +24,10 @@ function ConvitePage() {
 
   async function aceitar() {
     if (!token) return;
+    const ok = window.confirm(
+      "Ao entrar na família, tudo o que você cadastrou na sua própria conta (contas, cartões, lançamentos, metas) será apagado e não poderá ser recuperado. Continuar?",
+    );
+    if (!ok) return;
     setBusy(true);
     const { error } = await supabase.rpc("accept_invitation", { p_token: token });
     setBusy(false);
@@ -48,6 +52,10 @@ function ConvitePage() {
         {token && logged === true && (
           <div className="space-y-3">
             <p className="text-sm">Ao aceitar, você passa a ver e cadastrar os dados desta família. Só funciona com o e-mail convidado.</p>
+            <p className="text-sm font-semibold text-destructive">
+              Atenção: os dados que você já cadastrou na sua conta própria serão apagados. Depois de entrar, cadastre de novo a
+              parte que cabe a você nesta família.
+            </p>
             <Button onClick={aceitar} disabled={busy}>Aceitar convite</Button>
           </div>
         )}
