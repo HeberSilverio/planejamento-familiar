@@ -28,3 +28,21 @@ describe("envelopes", () => {
     expect(s).toEqual(["mor"]);
   });
 });
+
+describe("empréstimo entre envelopes", () => {
+  const m = { ...month, key: "2026-12" } as MonthResult;
+  const loans = [
+    { month_key: "2026-12", from_category_id: "mor", to_category_id: "sau", amount: 375 },
+    { month_key: "2026-11", from_category_id: "ali", to_category_id: "sau", amount: 999 },
+  ];
+  const env = calculateEnvelopes(m, cats, undefined, loans);
+  const by = (id: string) => env.find((e) => e.categoryId === id)!;
+  it("quem recebe ganha limite e deixa de estar estourado", () => {
+    expect([by("sau").ceiling, by("sau").borrowed, by("sau").limit, by("sau").available]).toEqual([225, 375, 600, 0]);
+    expect(by("sau").status).not.toBe("estourado");
+  });
+  it("quem cede perde saldo", () => {
+    expect([by("mor").lent, by("mor").available]).toEqual([375, 15]);
+  });
+  it("empréstimo de outro mês não conta", () => expect(by("ali").lent).toBe(0));
+});

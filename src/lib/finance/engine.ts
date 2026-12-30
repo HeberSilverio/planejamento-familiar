@@ -632,6 +632,11 @@ export interface Envelope {
   pct: number;
   ceiling: number;
   spent: number;
+  /** Recebido de outros envelopes e cedido a outros, no mês. */
+  borrowed: number;
+  lent: number;
+  /** Teto depois dos empréstimos: teto + recebido − cedido. */
+  limit: number;
   available: number;
   usedPct: number;
   status: "ok" | "acabando" | "estourado" | "sem_teto";
@@ -645,7 +650,26 @@ export const ENVELOPE_WARN = 0.85;
  * e desconta tudo que foi lançado/previsto na categoria (fixas, parcelas e avulsos).
  * Despesas sem categoria vão para o envelope "Sem categoria" (sem teto).
  */
-export function calculateEnvelopes(month: MonthResult, categories: EnvelopeCategory[], extra?: { categoryId: string; amount: number }): Envelope[] {
+export interface EnvelopeLoan {
+  month_key: string;
+  from_category_id: string;
+  to_category_id: string;
+  amount: number | string;
+}
+
+export function calculateEnvelopes(
+  month: MonthResult,
+  categories: EnvelopeCategory[],
+  extra?: { categoryId: string; amount: number },
+  loans: EnvelopeLoan[] = [],
+): Envelope[] {
+  const borrowed = new Map<string, number>();
+  const lent = new Map<string, number>();
+  for (const l of loans) {
+    if (l.month_key !== month.key) continue;
+    borrowed.set(l.to_category_id, (borrowed.get(l.to_category_id) ?? 0) + Number(l.amount));
+    lent.set(l.from_category_id, (lent.get(l.from_category_id) ?? 0) + Number(l.amount));
+  }
   const spentBy = new Map<string, number>();
   for (const it of month.items) {
     if (it.group !== "expense") continue;
@@ -658,20 +682,25 @@ export function calculateEnvelopes(month: MonthResult, categories: EnvelopeCateg
     if (c.kind !== "expense") continue;
     const pct = n(c.envelope_pct);
     const spent = round2(spentBy.get(c.id) ?? 0);
-    if (pct <= 0 && spent <= 0) continue;
-    out.push(buildEnvelope(c.id, c.name, pct, round2((month.income * pct) / 100), spent));
+    const inLoan = round2(borrowed.get(c.id) ?? 0);
+    const outLoan = round2(lent.get(c.id) ?? 0);
+    if (pct <= 0 && spent <= 0 && inLoan <= 0 && outLoan <= 0) continue;
+    out.push(buildEnvelope(c.id, c.name, pct, round2((month.income * pct) / 100), spent, inLoan, outLoan));
   }
   const none = round2(spentBy.get("none") ?? 0);
   if (none > 0) out.push(buildEnvelope(null, "Sem categoria", 0, 0, none));
   return out.sort((a, b) => b.ceiling - a.ceiling || b.spent - a.spent);
 }
 
-function buildEnvelope(categoryId: string | null, name: string, pct: number, ceiling: number, spent: number): Envelope {
-  const available = round2(ceiling - spent);
-  const usedPct = ceiling > 0 ? (spent / ceiling) * 100 : spent > 0 ? 100 : 0;
+function buildEnvelope(
+  categoryId: string | null, name: string, pct: number, ceiling: number, spent: number, borrowed = 0, lent = 0,
+): Envelope {
+  const limit = round2(ceiling + borrowed - lent);
+  const available = round2(limit - spent);
+  const usedPct = limit > 0 ? (spent / limit) * 100 : spent > 0 || lent > 0 ? 100 : 0;
   const status: Envelope["status"] =
-    ceiling <= 0 ? "sem_teto" : spent > ceiling ? "estourado" : spent >= ceiling * ENVELOPE_WARN ? "acabando" : "ok";
-  return { categoryId, name, pct, ceiling, spent, available, usedPct, status };
+    ceiling <= 0 && borrowed <= 0 ? "sem_teto" : spent > limit ? "estourado" : limit > 0 && spent >= limit * ENVELOPE_WARN ? "acabando" : "ok";
+  return { categoryId, name, pct, ceiling, spent, borrowed, lent, limit, available, usedPct, status };
 }
 
 /** Soma dos percentuais definidos (deve ficar até 100%). */
@@ -682,7 +711,7 @@ export function totalEnvelopePct(categories: EnvelopeCategory[]): number {
 /** Em quais envelopes uma compra cabe no mês: ordena do que mais sobra para o que menos sobra. */
 export function suggestEnvelopes(envelopes: Envelope[], amount: number) {
   return envelopes
-    .filter((e) => e.categoryId && e.ceiling > 0)
+    .filter((e) => e.categoryId && e.limit > 0)
     .map((e) => ({ ...e, fits: e.available >= amount, after: round2(e.available - amount) }))
     .sort((a, b) => b.available - a.available);
 }

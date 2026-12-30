@@ -39,7 +39,7 @@ Convenção do `client-hub`: nomes com timestamp (`AAAAMMDDHHMMSS_descricao.sql`
 | `0003_contas_saldo` | Contas com tipo (corrente, poupança, carteira), `saldo_inicial` e `data_saldo_inicial`. Saldo calculado pelos lançamentos, não digitado |
 | `0004_cartoes_faturas` | Cartões com `closing_day`, `due_day` e limite. Tabela `faturas` por cartão e mês. Compra cai na fatura seguinte conforme o fechamento. Pagamento da fatura sai de uma conta |
 | `0005_transferencias` | Movimentos entre contas próprias e pró-labore (PJ → PF). Não contam como receita nem despesa, para não duplicar |
-| `0006_envelopes_emprestimo` | Alocação mensal por envelope a partir da renda. Cada despesa registra o envelope de origem. Quando o envelope de destino não tem saldo, cria um empréstimo entre envelopes, com alerta |
+| `0006_envelopes_emprestimo` | Alocação mensal por envelope a partir da renda. Implementado (migração 14): a categoria da despesa é o envelope; quando estoura, o usuário escolhe de qual envelope pegar, o empréstimo fica registrado no mês e gera alerta |
 | `0007_recorrencias_esperadas` | Recorrências com janela de vencimento e status `encontrado` ou `nao_encontrado`, ligado ao lançamento real (`transacao_id`) |
 | `0008_reembolsaveis` | Gasto pago pela PF e reembolsado pela PJ, com status `a_receber` e `recebido`. Fica fora do gasto pessoal |
 | `0009_caixa_preta` | Lacunas conhecidas por fonte (cartão sem lançamentos antes de uma data, conta não conectada) e achados da base |

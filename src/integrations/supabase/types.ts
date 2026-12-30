@@ -407,6 +407,40 @@ export type Database = {
         }
         Relationships: []
       }
+      envelope_loans: {
+        Row: {
+          amount: number
+          created_at: string
+          from_category_id: string
+          id: string
+          month_key: string
+          to_category_id: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          from_category_id: string
+          id?: string
+          month_key: string
+          to_category_id: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          from_category_id?: string
+          id?: string
+          month_key?: string
+          to_category_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       family_invitations: {
         Row: {
           accepted_at: string | null
