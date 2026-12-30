@@ -2,14 +2,24 @@
 
 Status: **plano para aprovação**. Nenhuma migração foi aplicada e nenhum código foi alterado ainda.
 
-## 1. Decisões que preciso de você antes de começar
+## 1. Pendências e dúvidas
 
-1. **Nome do domínio** do app na VPS (ex.: `discovery.seudominio.com.br`).
-2. **Imagem no Docker Hub**: namespace e nome (ex.: `seuusuario/discovery`).
-3. **Nome da frente BrosAI**: o documento `explicacao.md` diz "PJ Brow AI", o painel de referência diz "BrosAI". Qual é o correto?
-4. **Plataforma anterior**: o código já foi desacoplado da plataforma anterior (ver seção 2). Confirme se não há mais nenhuma sincronização com ela.
-5. **Dados atuais**: começar do zero no Supabase novo ou importar os lançamentos do banco antigo, ao qual não há acesso?
-6. **Open Finance** (consulta automática de saldo nos bancos): fica para uma fase posterior, porque exige contrato com um agregador e consentimento de cada banco. Enquanto isso, importação de extrato (OFX ou CSV) cobre a mesma necessidade. Aceita essa ordem?
+Esta tabela é a fonte oficial das decisões em aberto. Cada linha tem uma pergunta, o que depende dela e o status.
+
+| # | Pergunta | Depende de | Status |
+|---|---|---|---|
+| P1 | Domínio final do app na VPS | deploy | aberto |
+| P2 | Nome da imagem no Docker Hub (`DISCOVERY_IMAGE`) | deploy | aberto |
+| P3 | Importar lançamentos do banco antigo ou começar do zero | migração de dados | aberto (começar do zero até decidir) |
+| P4 | Open Finance (consulta automática de saldo) fica para depois; importação de extrato (OFX/CSV) vem antes | fase 7 | proposto, aguarda confirmação |
+| P5 | Recorrências e compromissos: a qual conta sai o pagamento (conta padrão por recorrência) | fase 2 (saldo e recorrências) | aberto |
+| P6 | Um login por família ou vários logins com permissões (tabela de membros da família) | multi-tenant | aberto |
+| P7 | Textos dos Termos de Uso e da Política de Privacidade | cadastro | minuta pronta, aguarda revisão jurídica |
+
+Decisões já tomadas (não são pendências):
+- Cada família cadastra as próprias contas, cartões, categorias e membros. Nada é pré-cadastrado com nomes de terceiros ou de referências.
+- A "frente" (Pessoal, Casa, PJ, Reembolsável) é um tipo de lançamento, não uma conta. Nenhuma conta se chama "BrosAI" ou "Sem Segredos Tech": esses nomes vinham do painel de referência.
+- Cada conta do usuário tem o próprio `user_id`, e todas as tabelas referenciam `profiles(id)`.
 
 ## 2. Diagnóstico do código atual
 

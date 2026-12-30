@@ -12,6 +12,7 @@ import type {
   Goal,
   Debt,
   Income,
+  Transaction,
 } from "./types";
 
 const MONTHS_PT = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
@@ -658,4 +659,41 @@ export function suggestEnvelopes(envelopes: Envelope[], amount: number) {
     .filter((e) => e.categoryId && e.ceiling > 0)
     .map((e) => ({ ...e, fits: e.available >= amount, after: round2(e.available - amount) }))
     .sort((a, b) => b.available - a.available);
+}
+
+// ---------- Saldo das contas ----------
+
+/**
+ * Saldo de cada conta em uma data (padrão: hoje, em São Paulo).
+ * saldo = saldo inicial + entradas − saídas, considerando só:
+ *  - lançamentos ligados à conta (account_id);
+ *  - despesa somente quando paga, na data do pagamento (paid_at); receita na data do lançamento;
+ *  - lançamentos no cartão (credit_card_id) não saem da conta: entram na fatura, no módulo de cartões.
+ * Movimentos anteriores à data do saldo inicial são ignorados.
+ */
+export function calculateAccountBalances(
+  accounts: { id: string; opening_balance: number | string; opening_date: string }[],
+  transactions: Transaction[],
+  asOf: string = todaySaoPaulo(),
+): Map<string, number> {
+  const movements = new Map<string, { date: string; signed: number }[]>();
+  for (const t of transactions) {
+    if (!t.account_id || t.credit_card_id) continue;
+    if (t.kind === "expense" && !t.paid) continue;
+    const date = t.kind === "expense" && t.paid_at ? todaySaoPaulo(new Date(t.paid_at)) : t.date;
+    const signed = t.kind === "income" ? Number(t.amount) : -Number(t.amount);
+    const list = movements.get(t.account_id) ?? [];
+    list.push({ date, signed });
+    movements.set(t.account_id, list);
+  }
+
+  const out = new Map<string, number>();
+  for (const a of accounts) {
+    let balance = Number(a.opening_balance) || 0;
+    for (const m of movements.get(a.id) ?? []) {
+      if (m.date >= a.opening_date && m.date <= asOf) balance += m.signed;
+    }
+    out.set(a.id, round2(balance));
+  }
+  return out;
 }

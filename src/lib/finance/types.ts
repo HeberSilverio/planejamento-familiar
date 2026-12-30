@@ -8,6 +8,7 @@ export type Income = Row<"income_sources">;
 export type Category = Row<"categories">;
 export type CreditCard = Row<"credit_cards">;
 export type Transaction = Row<"transactions">;
+export type Account = Row<"accounts">;
 export type Recurring = Row<"recurring_transactions">;
 export type Commitment = Row<"commitments">;
 export type Debt = Row<"debts">;

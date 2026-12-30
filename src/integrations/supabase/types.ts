@@ -16,27 +16,35 @@ export type Database = {
     Tables: {
       accounts: {
         Row: {
-          balance: number
+          archived: boolean
           created_at: string
           id: string
+          kind: string
           name: string
+          opening_balance: number
+          opening_date: string
           updated_at: string
           user_id: string
         }
-        ComputedFields: never
         Insert: {
-          balance?: number
+          archived?: boolean
           created_at?: string
           id?: string
+          kind?: string
           name: string
+          opening_balance?: number
+          opening_date?: string
           updated_at?: string
           user_id?: string
         }
         Update: {
-          balance?: number
+          archived?: boolean
           created_at?: string
           id?: string
+          kind?: string
           name?: string
+          opening_balance?: number
+          opening_date?: string
           updated_at?: string
           user_id?: string
         }

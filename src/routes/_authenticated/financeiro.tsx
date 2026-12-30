@@ -4,6 +4,13 @@ import { CrudSection } from "@/components/app/CrudSection";
 import { useTable } from "@/lib/data/tables";
 import { useOptions } from "@/lib/data/options";
 import { money, dateBR } from "@/lib/format";
+import { calculateAccountBalances } from "@/lib/finance/engine";
+import type { Account, Transaction } from "@/lib/finance/types";
+
+const ACCOUNT_KIND_LABEL: Record<string, string> = {
+  corrente: "Conta corrente", poupanca: "Poupança", carteira: "Carteira", investimento: "Investimento", outra: "Outra",
+};
+const accountKindOpts = Object.entries(ACCOUNT_KIND_LABEL).map(([value, label]) => ({ value, label }));
 
 export const Route = createFileRoute("/_authenticated/financeiro")({
   head: () => ({
@@ -40,21 +47,23 @@ function Line({ title, sub, value, tone }: { title: string; sub?: string | undef
 
 function Page() {
   const { members, categories, cards, memberOpts, expenseCatOpts, catOpts, cardOpts, name } = useOptions();
-  const accounts = useTable<Row>("accounts").data ?? [];
+  const accounts = useTable<Account>("accounts").data ?? [];
   const recurring = useTable<Row>("recurring_transactions").data ?? [];
   const commitments = useTable<Row>("commitments").data ?? [];
+  const transactions = (useTable<Transaction>("transactions", "date").data ?? []);
   const accountOpts = accounts.map((a) => ({ value: a.id, label: a.name }));
+  const accountBalances = calculateAccountBalances(accounts, transactions);
 
   const fixed = recurring.filter((r) => r.kind === "expense").reduce((s, r) => s + Number(r.amount), 0);
   const parcels = commitments.reduce((s, c) => s + Number(c.installment_amount), 0);
-  const balance = accounts.reduce((s, a) => s + Number(a.balance), 0);
+  const balance = [...accountBalances.values()].reduce((s, v) => s + v, 0);
 
   return (
     <>
       <PageHeader eyebrow="Discovery" title="Financeiro" />
       <Panel className="mb-6">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <Stat label="Saldo em contas (opcional)" value={money(balance)} tone="primary" />
+          <Stat label="Saldo em contas (calculado)" value={money(balance)} tone="primary" />
           <Stat label="Despesas fixas/mês" value={money(fixed)} />
           <Stat label="Parcelas/mês" value={money(parcels)} tone="warn" />
           <Stat label="Cartões" value={cards.length} />
@@ -146,15 +155,24 @@ function Page() {
           ]}
           render={(c) => <Line title={c.name} sub={c.kind === "income" ? "Receita" : "Despesa"} />}
         />
-        <CrudSection<Row>
+        <CrudSection<Account>
           table="accounts"
           title="Contas bancárias"
           addLabel="Nova conta"
           fields={[
             { name: "name", label: "Nome (ex.: Nubank)", type: "text", required: true },
-            { name: "balance", label: "Saldo atual (opcional, não entra na previsão)", type: "number", default: 0 },
+            { name: "kind", label: "Tipo", type: "select", options: accountKindOpts, default: "corrente", required: true },
+            { name: "opening_balance", label: "Saldo inicial", type: "number", default: 0, required: true },
+            { name: "opening_date", label: "Data do saldo inicial", type: "date", default: today(), required: true },
           ]}
-          render={(a) => <Line title={a.name} value={money(a.balance)} tone="income" />}
+          render={(a) => (
+            <Line
+              title={a.name}
+              sub={`${ACCOUNT_KIND_LABEL[a.kind] ?? a.kind} · saldo inicial ${money(Number(a.opening_balance))} em ${dateBR(a.opening_date)}`}
+              value={money(accountBalances.get(a.id) ?? 0)}
+              tone="income"
+            />
+          )}
         />
         <CrudSection<Row>
           table="credit_cards"
