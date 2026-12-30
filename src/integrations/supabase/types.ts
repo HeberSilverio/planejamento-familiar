@@ -976,6 +976,69 @@ export type Database = {
           },
         ]
       }
+      profiles: {
+        Row: {
+          avatar_url: string | null
+          cnpj: string | null
+          cpf: string | null
+          created_at: string
+          custom_fields: Json
+          email: string | null
+          empresa_name: string | null
+          id: string
+          name: string
+          onboarding_completed_at: string | null
+          onboarding_step: number
+          phone: string | null
+          privacy_version: string | null
+          razao_social: string | null
+          terms_accepted_at: string | null
+          terms_version: string | null
+          updated_at: string
+          whatsapp: string | null
+        }
+        Insert: {
+          avatar_url?: string | null
+          cnpj?: string | null
+          cpf?: string | null
+          created_at?: string
+          custom_fields?: Json
+          email?: string | null
+          empresa_name?: string | null
+          id: string
+          name?: string
+          onboarding_completed_at?: string | null
+          onboarding_step?: number
+          phone?: string | null
+          privacy_version?: string | null
+          razao_social?: string | null
+          terms_accepted_at?: string | null
+          terms_version?: string | null
+          updated_at?: string
+          whatsapp?: string | null
+        }
+        Update: {
+          avatar_url?: string | null
+          cnpj?: string | null
+          cpf?: string | null
+          created_at?: string
+          custom_fields?: Json
+          email?: string | null
+          empresa_name?: string | null
+          id?: string
+          name?: string
+          onboarding_completed_at?: string | null
+          onboarding_step?: number
+          phone?: string | null
+          privacy_version?: string | null
+          razao_social?: string | null
+          terms_accepted_at?: string | null
+          terms_version?: string | null
+          updated_at?: string
+          whatsapp?: string | null
+        }
+        Relationships: []
+      }
       user_settings: {
         Row: {
           attention_threshold: number

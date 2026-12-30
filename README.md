@@ -48,7 +48,7 @@ npm run dev
 ## Banco de dados
 
 - `supabase/schema.sql` descreve a estrutura completa de referência.
-- `supabase/migrations/` tem as migrações ordenadas para criar o banco do zero no Supabase: estrutura base, RLS e índices, pagamentos e renda, e envelopes. Aplique na ordem do nome do arquivo.
+- `supabase/migrations/` tem as migrações ordenadas para criar o banco do zero no Supabase: estrutura base, RLS e índices, pagamentos e renda, envelopes, perfil com aceite de termos e isolamento entre famílias. Aplique na ordem do nome do arquivo.
 - Todas as tabelas financeiras têm `user_id` e RLS: cada pessoa vê apenas os próprios dados.
 
 ## Estrutura

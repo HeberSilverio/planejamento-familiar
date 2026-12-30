@@ -55,7 +55,8 @@ esperadas com conciliação e caixa-preta.
 
 ## Migrações
 - Nunca edite uma migração já aplicada: crie outra com `YYYYMMDDHHMMSS_descricao.sql`.
-- Toda tabela nova tem `user_id`, RLS ativo e políticas de select, insert, update e delete para o dono.
+- Toda tabela nova tem `user_id` (UID do Supabase) com foreign key para `profiles(id)` em cascata, RLS ativo e políticas de select, insert, update e delete para o dono.
+- `profiles` guarda os dados do usuário (padrão do client-hub) e o controle do onboarding; o trigger `handle_new_user` cria o perfil e a família no cadastro.
 
 ## Deploy
 - Plano de deploy em `docs/plano-discovery.md` (seção 7): imagem Docker, stack no Portainer e Traefik na VPS da Hetzner.
