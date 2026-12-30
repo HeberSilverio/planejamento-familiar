@@ -1186,6 +1186,15 @@ export type Database = {
         Args: { p_token: string }
         Returns: undefined
       }
+      get_invitation_info: {
+        Args: { p_token: string }
+        Returns: {
+          email: string
+          family_name: string
+          has_account: boolean
+          inviter_name: string
+        }[]
+      }
       current_tenant: {
         Args: never
         Returns: string

@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -15,12 +15,32 @@ export const Route = createFileRoute("/convite")({
 function ConvitePage() {
   const navigate = useNavigate();
   const [token] = useState(() => (typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("token") ?? ""));
-  const [logged, setLogged] = useState<boolean | null>(null);
+  const [sessionEmail, setSessionEmail] = useState<string | null>(null);
+  const [invite, setInvite] = useState<{ email: string; family_name: string } | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
 
+  const authUrl = `/auth?convite=${encodeURIComponent(token)}`;
+
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setLogged(!!data.session));
-  }, []);
+    if (!token) return;
+    supabase.auth.getSession().then(async ({ data }) => {
+      // Sem sessão: vai direto ao cadastro (ou ao login, se o e-mail já tiver conta).
+      if (!data.session) {
+        window.location.replace(authUrl);
+        return;
+      }
+      setSessionEmail(data.session.user.email ?? "");
+      const { data: rows } = await supabase.rpc("get_invitation_info", { p_token: token });
+      setInvite(rows?.[0] ?? null);
+    });
+  }, [token, authUrl]);
+
+  async function trocarDeConta() {
+    await supabase.auth.signOut();
+    window.location.assign(authUrl);
+  }
+
+  const outroEmail = !!invite && sessionEmail?.toLowerCase() !== invite.email.toLowerCase();
 
   async function aceitar() {
     if (!token) return;
@@ -43,15 +63,23 @@ function ConvitePage() {
     <main className="min-h-screen grid place-items-center p-4">
       <Panel title="Convite para a família" className="max-w-md w-full">
         {!token && <p className="text-sm">Link de convite incompleto. Peça um novo link a quem te convidou.</p>}
-        {token && logged === false && (
+        {token && invite === undefined && <p className="text-sm">Carregando convite...</p>}
+        {token && invite === null && (
+          <p className="text-sm">Este convite é inválido, já foi usado ou expirou. Peça um novo link a quem te convidou.</p>
+        )}
+        {invite && outroEmail && (
           <div className="space-y-3">
-            <p className="text-sm">Entre com o e-mail que recebeu o convite (ou cadastre-se com ele) e abra este link de novo.</p>
-            <Button asChild><Link to="/auth">Entrar ou cadastrar</Link></Button>
+            <p className="text-sm">
+              O convite é para <strong>{invite.email}</strong>, mas você está conectado como <strong>{sessionEmail}</strong>.
+            </p>
+            <Button onClick={trocarDeConta}>Sair e continuar com o e-mail convidado</Button>
           </div>
         )}
-        {token && logged === true && (
+        {invite && !outroEmail && (
           <div className="space-y-3">
-            <p className="text-sm">Ao aceitar, você passa a ver e cadastrar os dados desta família. Só funciona com o e-mail convidado.</p>
+            <p className="text-sm">
+              Ao aceitar, você passa a ver e cadastrar os dados {invite.family_name ? <>da <strong>{invite.family_name}</strong></> : "desta família"}.
+            </p>
             <p className="text-sm font-semibold text-destructive">
               Atenção: os dados que você já cadastrou na sua conta própria serão apagados. Depois de entrar, cadastre de novo a
               parte que cabe a você nesta família.

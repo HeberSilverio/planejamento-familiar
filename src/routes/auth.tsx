@@ -61,9 +61,28 @@ function AuthPage() {
     acceptTerms: false,
   });
 
+  const [inviteToken, setInviteToken] = useState<string | null>(null);
+  const [invite, setInvite] = useState<{ family_name: string; inviter_name: string; has_account: boolean } | null>(null);
+
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) navigate({ to: "/dashboard" });
+    const token = new URLSearchParams(window.location.search).get("convite");
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (data.session) {
+        if (token) window.location.replace(`/convite?token=${encodeURIComponent(token)}`);
+        else navigate({ to: "/dashboard" });
+        return;
+      }
+      if (!token) return;
+      const { data: rows } = await supabase.rpc("get_invitation_info", { p_token: token });
+      const info = rows?.[0];
+      if (!info) {
+        toast.error("Convite inválido, já usado ou expirado", { description: "Peça um novo link a quem te convidou." });
+        return;
+      }
+      setInviteToken(token);
+      setInvite(info);
+      setMode(info.has_account ? "in" : "up");
+      setForm((f) => ({ ...f, email: info.email, familyName: info.family_name.trim() || "Minha família" }));
     });
   }, [navigate]);
 
@@ -95,7 +114,8 @@ function AuthPage() {
         toast.error("Não foi possível entrar", { description: traduzirErro(error.message) });
         return;
       }
-      navigate({ to: "/dashboard" });
+      if (inviteToken) window.location.assign(`/convite?token=${encodeURIComponent(inviteToken)}`);
+      else navigate({ to: "/dashboard" });
       return;
     }
 
@@ -127,6 +147,7 @@ function AuthPage() {
           terms_version: TERMS_VERSION,
           privacy_version: PRIVACY_VERSION,
           terms_accepted_at: new Date().toISOString(),
+          ...(inviteToken ? { invite_token: inviteToken } : {}),
         },
       },
     });
@@ -179,6 +200,13 @@ function AuthPage() {
             <h2 className="font-display text-2xl font-extrabold tracking-tight">
               {mode === "in" ? "Entrar" : "Criar conta"}
             </h2>
+            {invite && (
+              <p className="mt-3 rounded-md border p-3 text-sm">
+                {invite.inviter_name || "Alguém"} convidou você para participar
+                {invite.family_name ? <> da <strong>{invite.family_name}</strong></> : " da família"}.{" "}
+                {mode === "in" ? "Entre para aceitar o convite." : "Crie sua conta para entrar."}
+              </p>
+            )}
 
             <div className="mt-6 space-y-4">
               {mode === "up" && (
@@ -186,9 +214,11 @@ function AuthPage() {
                   <Field id="fullName" label="Seu nome completo" error={errors.fullName}>
                     <Input id="fullName" autoComplete="name" value={form.fullName} onChange={(e) => set("fullName", e.target.value)} />
                   </Field>
-                  <Field id="familyName" label="Nome da família" hint="Ex.: Família Silva" error={errors.familyName}>
-                    <Input id="familyName" value={form.familyName} onChange={(e) => set("familyName", e.target.value)} />
-                  </Field>
+                  {!invite && (
+                    <Field id="familyName" label="Nome da família" hint="Ex.: Família Silva" error={errors.familyName}>
+                      <Input id="familyName" value={form.familyName} onChange={(e) => set("familyName", e.target.value)} />
+                    </Field>
+                  )}
                   <Field id="phone" label="Celular (com DDD)" error={errors.phone}>
                     <Input id="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="(11) 90000-0000" maxLength={15} value={form.phone} onChange={(e) => set("phone", formatPhone(e.target.value))} />
                   </Field>
@@ -196,7 +226,7 @@ function AuthPage() {
               )}
 
               <Field id="email" label="E-mail" error={errors.email}>
-                <Input id="email" type="email" autoComplete="email" value={form.email} onChange={(e) => set("email", e.target.value)} />
+                <Input id="email" type="email" autoComplete="email" readOnly={!!invite} value={form.email} onChange={(e) => set("email", e.target.value)} />
               </Field>
 
               <Field id="password" label="Senha" hint={mode === "up" ? "Mínimo de 8 caracteres" : undefined} error={errors.password}>
@@ -244,9 +274,11 @@ function AuthPage() {
               </Button>
             </div>
 
-            <button type="button" className="mt-6 text-sm text-muted-foreground hover:text-foreground" onClick={switchMode}>
-              {mode === "in" ? "Não tem conta? Cadastre-se" : "Já tem conta? Entrar"}
-            </button>
+            {!invite && (
+              <button type="button" className="mt-6 text-sm text-muted-foreground hover:text-foreground" onClick={switchMode}>
+                {mode === "in" ? "Não tem conta? Cadastre-se" : "Já tem conta? Entrar"}
+              </button>
+            )}
           </form>
         )}
       </div>
