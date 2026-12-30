@@ -115,3 +115,18 @@ Cada fase termina com build, testes e uma revisão no ambiente publicado, e um r
 
 - Criar o projeto no Supabase ou aplicar migrações nele: você executa pelo painel SQL ou pelo CLI, e eu forneço os arquivos.
 - Acessar o Portainer, a VPS ou o Docker Hub: você faz o push da imagem e cria a stack, eu deixo os arquivos prontos.
+
+
+Pendencias:
+
+P1	Domínio final do app na VPS:  'discovery.figtree-ia.com'
+P2	Nome da imagem no Docker Hub: 'insightagency/discovery:v0.0.1'
+P3	Importar lançamentos do banco antigo ou começar do zero: começar do zero
+P4	Open Finance (consulta automática de saldo) fica para depois; importação de extrato (OFX/CSV) vem antes	fase 7	proposto:
+Resposta: eu tenho conta Itau e a PJ é no CoraPJ tem como integrar aqui no projeto para fazer conciliação?
+P5	Recorrências e compromissos: a qual conta sai o pagamento (conta padrão por recorrência):
+Resposta: o usuário escolhe de qual conta saiu o pagamento no momento do lançamento do gasto.
+P6	Um login por família ou vários logins com permissões (tabela de membros da família): Vamos permitir que membros da família crie suas contas.
+P7	Textos dos Termos de Uso e da Política de Privacidade: Pode deixar que depois atualizo manualmente
+
+

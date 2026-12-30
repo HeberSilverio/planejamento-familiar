@@ -3,6 +3,12 @@
 Este arquivo descreve como gerar a imagem e subir o Discovery em um Docker Swarm com Portainer e Traefik.
 Os valores reais (domínio, nome da imagem, chaves) ficam fora do repositório.
 
+## para descartar arquivo routeTree
+```bash
+git checkout -- src/routeTree.gen.ts
+git pull origin main
+```
+
 ## 1. O que você precisa antes
 
 - VPS com Docker Swarm ativo (`docker info | grep Swarm` deve mostrar `active`).
@@ -19,7 +25,7 @@ Os valores reais (domínio, nome da imagem, chaves) ficam fora do repositório.
 |---|---|---|
 | `VITE_SUPABASE_URL` | build da imagem | `https://xxxx.supabase.co` |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | build da imagem | `sb_publishable_...` |
-| `DISCOVERY_IMAGE` | stack (Portainer) | `seuusuario/discovery` |
+| `DISCOVERY_IMAGE` | stack (Portainer) | `insightagency/discovery` |
 | `IMAGE_TAG` | stack (Portainer) | `v0.1.0` |
 | `APP_DOMAIN` | stack (Portainer) | `discovery.seudominio.com.br` |
 
@@ -33,15 +39,15 @@ Rode na raiz do projeto, trocando os valores:
 docker build \
   --build-arg VITE_SUPABASE_URL=https://SEU-PROJETO.supabase.co \
   --build-arg VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_SUA_CHAVE \
-  -t seuusuario/discovery:v0.1.0 .
+  -t insightagency/discovery:v0.0.1  .
 
-docker push seuusuario/discovery:v0.1.0
+docker push insightagency/discovery:v0.0.1 
 ```
 
 Para a primeira vez, teste a imagem localmente antes de subir:
 
 ```bash
-docker run --rm -p 3000:3000 seuusuario/discovery:v0.1.0
+docker run --rm -p 3000:3000 insightagency/discovery:v0.0.1 
 curl http://127.0.0.1:3000/health   # deve responder {"status":"ok"}
 ```
 
@@ -53,7 +59,7 @@ Use uma versão nova a cada build (`v0.1.1`, `v0.2.0`...). Não reutilize tag, p
 2. Nome: `discovery`.
 3. Em **Build method**, escolha **Web editor** e cole o conteúdo de `docker-stack.yml`.
 4. Em **Environment variables**, adicione:
-   - `DISCOVERY_IMAGE` = `seuusuario/discovery`
+   - `DISCOVERY_IMAGE` = `insightagency/discovery`
    - `IMAGE_TAG` = `v0.1.0`
    - `APP_DOMAIN` = `discovery.seudominio.com.br`
 5. Clique em **Deploy the stack**.
@@ -61,7 +67,7 @@ Use uma versão nova a cada build (`v0.1.1`, `v0.2.0`...). Não reutilize tag, p
 Ou pela linha de comando, na VPS:
 
 ```bash
-DISCOVERY_IMAGE=seuusuario/discovery IMAGE_TAG=v0.1.0 APP_DOMAIN=discovery.seudominio.com.br \
+DISCOVERY_IMAGE=insightagency/discovery IMAGE_TAG=v0.1.0 APP_DOMAIN=discovery.seudominio.com.br \
   docker stack deploy -c docker-stack.yml discovery
 ```
 
