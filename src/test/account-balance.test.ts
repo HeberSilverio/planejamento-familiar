@@ -46,4 +46,14 @@ describe("saldo das contas", () => {
     );
     expect(r.get("conta")).toBe(1000);
   });
+
+  it("transferência tira de uma conta e põe na outra, sem mudar o total; futura não conta", () => {
+    const pf = { id: "pf", opening_balance: 0, opening_date: "2026-12-01" };
+    const transfers = [
+      { from_account_id: "conta", to_account_id: "pf", amount: 500, date: "2026-12-05" },
+      { from_account_id: "conta", to_account_id: "pf", amount: 100, date: "2026-12-20" },
+    ];
+    const r = calculateAccountBalances([conta, pf], [], "2026-12-10", [], transfers);
+    expect([r.get("conta"), r.get("pf")]).toEqual([500, 500]);
+  });
 });

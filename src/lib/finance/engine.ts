@@ -703,8 +703,18 @@ export function calculateAccountBalances(
   transactions: Transaction[],
   asOf: string = todaySaoPaulo(),
   invoicePayments: { account_id: string; date: string; amount: number }[] = [],
+  transfers: { from_account_id: string | null; to_account_id: string | null; amount: number | string; date: string }[] = [],
 ): Map<string, number> {
   const movements = new Map<string, { date: string; signed: number }[]>();
+  // Transferência sai de uma conta e entra na outra; não é receita nem despesa.
+  for (const tr of transfers) {
+    for (const [account, sign] of [[tr.from_account_id, -1], [tr.to_account_id, 1]] as const) {
+      if (!account) continue;
+      const list = movements.get(account) ?? [];
+      list.push({ date: tr.date, signed: sign * Number(tr.amount) });
+      movements.set(account, list);
+    }
+  }
   for (const pay of invoicePayments) {
     const list = movements.get(pay.account_id) ?? [];
     list.push({ date: pay.date, signed: -Number(pay.amount) });

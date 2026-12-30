@@ -14,6 +14,15 @@ import {
 } from "@/lib/finance/engine";
 import type { Commitment, CreditCard } from "@/lib/finance/types";
 
+type Transfer = {
+  id: string; from_account_id: string | null; to_account_id: string | null; amount: number; date: string;
+  kind: string; description: string | null;
+};
+const transferKindOpts = [
+  { value: "transferencia", label: "Transferência entre contas" },
+  { value: "pro_labore", label: "Pró-labore (empresa → pessoal)" },
+];
+
 type PaidInvoice = { id: string; credit_card_id: string; reference_month: string; paid_on: string | null; account_id: string | null };
 import type { Account, Transaction } from "@/lib/finance/types";
 
@@ -80,11 +89,13 @@ function Page() {
     if (inv.month >= monthKey(curMi - 2)) return true;
     return !paidInvoices.some((p) => p.credit_card_id === inv.creditCardId && p.reference_month === inv.month && p.paid_on);
   });
+  const transfers = useTable<Transfer>("transfers", "date").data ?? [];
   const accountBalances = calculateAccountBalances(
     accounts,
     transactions,
     undefined,
     invoicePaymentsForBalance(invoices, paidInvoices),
+    transfers,
   );
 
   const fixed = recurring.filter((r) => r.kind === "expense").reduce((s, r) => s + Number(r.amount), 0);
@@ -204,6 +215,27 @@ function Page() {
               sub={`${ACCOUNT_KIND_LABEL[a.kind] ?? a.kind} · saldo inicial ${money(Number(a.opening_balance))} em ${dateBR(a.opening_date)}`}
               value={money(accountBalances.get(a.id) ?? 0)}
               tone="income"
+            />
+          )}
+        />
+        <CrudSection<Transfer>
+          table="transfers"
+          title="Transferências e pró-labore"
+          addLabel="Nova transferência"
+          orderBy="date"
+          fields={[
+            { name: "kind", label: "Tipo", type: "select", options: transferKindOpts, default: "transferencia", required: true },
+            { name: "from_account_id", label: "Sai da conta", type: "select", options: accountOpts, required: true },
+            { name: "to_account_id", label: "Entra na conta", type: "select", options: accountOpts, required: true },
+            { name: "amount", label: "Valor (R$)", type: "number", required: true, min: 0.01 },
+            { name: "date", label: "Data", type: "date", required: true, default: today() },
+            { name: "description", label: "Descrição", type: "text" },
+          ]}
+          render={(tr) => (
+            <Line
+              title={`${name(accounts, tr.from_account_id) ?? "Conta removida"} → ${name(accounts, tr.to_account_id) ?? "Conta removida"}`}
+              sub={`${dateBR(tr.date)} · ${tr.kind === "pro_labore" ? "Pró-labore" : "Transferência"}${tr.description ? ` · ${tr.description}` : ""}`}
+              value={money(tr.amount)}
             />
           )}
         />
