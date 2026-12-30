@@ -173,6 +173,7 @@ export function calculateFutureCommitments(data: FinanceData, mi: number): Month
       cardId: c.credit_card_id,
       memberId: c.member_id,
       categoryId: c.category_id,
+      front: c.front,
       day: c.due_day ?? undefined,
       dueDate: dueDateIn(mi, c.due_day ?? Number(c.first_due_date.slice(8, 10))),
       ...settle(data, "commitment", c.id, mi),
@@ -253,6 +254,7 @@ export function calculateMonthlyBalance(
       recurring: true,
       refId: r.id,
       categoryId: r.category_id,
+      front: r.front,
       day: r.day_of_month ?? undefined,
       ...(isIncome ? {} : {
         dueDate: dueDateIn(mi, r.day_of_month ?? Number(r.start_date.slice(8, 10))),
@@ -276,6 +278,7 @@ export function calculateMonthlyBalance(
       refId: t.id,
       memberId: t.member_id,
       categoryId: t.category_id,
+      front: t.front,
       cardId: t.credit_card_id,
       day: Number(t.date.slice(8, 10)),
       ...(isIncome ? {} : {
@@ -879,4 +882,124 @@ export function invoicePaymentsForBalance(
     out.push({ account_id: p.account_id, date: p.paid_on, amount: inv.total });
   }
   return out;
+}
+
+// ---------- Missão (dashboard) ----------
+
+export const FRONTS = [
+  { value: "pessoal", label: "Pessoal" },
+  { value: "casa", label: "Casa" },
+  { value: "pj", label: "PJ" },
+  { value: "reembolsavel", label: "Reembolsável" },
+] as const;
+
+const total = (items: MonthItem[]) => round2(items.reduce((s, i) => s + i.amount, 0));
+
+/** Números de uma frente no mês (ou de tudo, com "all"). */
+export function frontSummary(month: MonthResult, front: string) {
+  const items = front === "all" ? month.items : month.items.filter((i) => i.front === front);
+  const income = total(items.filter((i) => i.group === "income"));
+  const expense = total(items.filter((i) => i.group === "expense"));
+  return { items, income, expense, result: front === "all" ? month.balance : round2(income - expense) };
+}
+
+/** Quanto da meta de guardar do mês já foi alcançado (0 a 100). Sem meta, null. */
+export function missionProbability(month: MonthResult): number | null {
+  if (month.target <= 0) return null;
+  return Math.min(100, Math.max(0, Math.round((month.countedInvestment / month.target) * 100)));
+}
+
+/** Média por dia dos lançamentos avulsos (fixas e parcelas ficam fora). Mês aberto divide só pelos dias já passados. */
+export function dailyAverage(items: MonthItem[], month: string, today: string = todaySaoPaulo()): number {
+  const [y, m] = month.split("-").map(Number) as [number, number];
+  const days = today.startsWith(month) ? Number(today.slice(8, 10)) : daysIn(y, m);
+  return round2(total(items.filter((i) => i.group === "expense" && i.source === "transaction")) / days);
+}
+
+export function topExpenses(items: MonthItem[], count = 4): MonthItem[] {
+  return items.filter((i) => i.group === "expense").sort((a, b) => b.amount - a.amount).slice(0, count);
+}
+
+export type BillStatus = "paid" | "card" | "overdue" | "upcoming";
+
+/** Contas recorrentes e parcelas do mês, com a situação de cada uma. */
+export function expectedBills(items: MonthItem[], today: string = todaySaoPaulo()) {
+  return items
+    .filter((i) => i.group !== "income" && (i.source === "recurring" || i.source === "commitment" || i.source === "debt"))
+    .map((item) => {
+      const status: BillStatus = item.paid
+        ? "paid"
+        : item.dueDate && item.dueDate < today ? "overdue" : item.payType === "invoice" ? "card" : "upcoming";
+      return { item, status };
+    })
+    .sort((a, b) => (a.item.dueDate ?? "").localeCompare(b.item.dueDate ?? ""));
+}
+
+/** Limite usado por cartão: compras e parcelas em faturas ainda não pagas. Assinatura futura não consome limite. */
+export function cardLimitUsage(
+  cards: { id: string; name: string; credit_limit: number | string; closing_day: number | null; due_day: number | null }[],
+  transactions: Transaction[],
+  commitments: Parameters<typeof calculateCardInvoices>[2],
+  paid: { credit_card_id: string; reference_month: string; paid_on: string | null }[],
+) {
+  const installments = (commitments ?? []).filter((c) => c.kind === "installment" && c.installments_total != null);
+  const invoices = calculateCardInvoices(cards, transactions, installments);
+  return cards.map((card) => {
+    const used = round2(
+      invoices
+        .filter((inv) => inv.creditCardId === card.id)
+        .filter((inv) => !paid.some((p) => p.credit_card_id === card.id && p.reference_month === inv.month && p.paid_on))
+        .reduce((s, inv) => s + inv.total, 0),
+    );
+    const limit = Number(card.credit_limit) || 0;
+    return { id: card.id, name: card.name, used, limit, pct: limit > 0 ? Math.round((used / limit) * 100) : 0 };
+  });
+}
+
+/** Valor de gastos reembolsáveis ainda não recebidos. */
+export function pendingReimbursements(transactions: Transaction[]): number {
+  return round2(
+    transactions
+      .filter((t) => t.kind === "expense" && t.front === "reembolsavel" && !t.reimbursed_on)
+      .reduce((s, t) => s + Number(t.amount), 0),
+  );
+}
+
+const STALE_DAYS = 45;
+
+/** Caixa-preta: o que pode estar deixando os números incompletos. */
+export function blackBox(input: {
+  month: MonthResult;
+  transactions: Transaction[];
+  accounts: { id: string; name: string; opening_date: string; archived?: boolean }[];
+  transfers: { from_account_id: string | null; to_account_id: string | null; date: string }[];
+  cards: { name: string; closing_day: number | null; due_day: number | null }[];
+  today?: string;
+}) {
+  const today = input.today ?? todaySaoPaulo();
+  const expenses = input.transactions.filter((t) => t.kind === "expense" && t.date.startsWith(input.month.key));
+  const findings: string[] = [];
+  const add = (count: number, one: string, many: string) => {
+    if (count > 0) findings.push(`${count} ${count === 1 ? one : many}`);
+  };
+  add(expenses.filter((t) => !t.category_id).length, "gasto sem categoria", "gastos sem categoria");
+  add(expenses.filter((t) => !t.account_id && !t.credit_card_id).length, "gasto sem conta nem cartão", "gastos sem conta nem cartão");
+  add(
+    input.month.items.filter((i) => i.group === "expense" && !i.front && i.source !== "debt" && i.source !== "simulation").length,
+    "gasto sem frente", "gastos sem frente",
+  );
+
+  const gaps: string[] = [];
+  const since = addDays(today, -STALE_DAYS);
+  for (const a of input.accounts) {
+    if (a.archived || a.opening_date > since) continue;
+    const moved =
+      input.transactions.some((t) => t.account_id === a.id && t.date >= since) ||
+      input.transfers.some((t) => (t.from_account_id === a.id || t.to_account_id === a.id) && t.date >= since);
+    if (!moved) gaps.push(`${a.name} sem movimento há mais de ${STALE_DAYS} dias`);
+  }
+  for (const c of input.cards) {
+    if (!c.closing_day || !c.due_day) gaps.push(`${c.name} sem dia de fechamento ou vencimento`);
+  }
+  return { findings, gaps };
 }

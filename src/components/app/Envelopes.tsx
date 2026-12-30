@@ -17,12 +17,12 @@ export function useEnvelopeCategories() {
 
 type Loan = EnvelopeLoan & { id: string };
 
-function useEnvelopeLoans() {
+export function useEnvelopeLoans() {
   return useTable<Loan>("envelope_loans").data ?? [];
 }
 
 /** Cobre um envelope estourado com saldo de outro, escolhido pelo usuário. */
-function BorrowForm({ target, sources, monthKey }: { target: Envelope; sources: Envelope[]; monthKey: string }) {
+export function BorrowForm({ target, sources, monthKey }: { target: Envelope; sources: Envelope[]; monthKey: string }) {
   const { insert } = useTableMutations("envelope_loans");
   const [from, setFrom] = useState("");
   const [amount, setAmount] = useState("");
@@ -48,7 +48,7 @@ function BorrowForm({ target, sources, monthKey }: { target: Envelope; sources: 
         aria-label={`Pegar emprestado para ${target.name}`}
         value={from}
         onChange={(e) => { setFrom(e.target.value); setAmount(""); }}
-        className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs"
+        className="h-8 w-full min-w-0 rounded-md border border-input bg-background px-2 text-xs"
       >
         <option value="">Pegar emprestado de...</option>
         {sources.map((s) => (

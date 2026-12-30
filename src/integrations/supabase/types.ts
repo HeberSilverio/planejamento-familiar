@@ -173,6 +173,7 @@ export type Database = {
       }
       commitments: {
         Row: {
+          front: string | null
           category_id: string | null
           counts_toward_goal: boolean
           created_at: string
@@ -191,6 +192,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          front?: string | null
           category_id?: string | null
           counts_toward_goal?: boolean
           created_at?: string
@@ -208,6 +210,7 @@ export type Database = {
           user_id?: string
         }
         Update: {
+          front?: string | null
           category_id?: string | null
           counts_toward_goal?: boolean
           created_at?: string
@@ -908,6 +911,7 @@ export type Database = {
       }
       recurring_transactions: {
         Row: {
+          front: string | null
           amount: number
           category_id: string | null
           created_at: string
@@ -922,6 +926,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          front?: string | null
           amount: number
           category_id?: string | null
           created_at?: string
@@ -935,6 +940,7 @@ export type Database = {
           user_id?: string
         }
         Update: {
+          front?: string | null
           amount?: number
           category_id?: string | null
           created_at?: string
@@ -1035,6 +1041,8 @@ export type Database = {
       }
       transactions: {
         Row: {
+          front: string | null
+          reimbursed_on: string | null
           account_id: string | null
           amount: number
           category_id: string | null
@@ -1053,6 +1061,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          front?: string | null
+          reimbursed_on?: string | null
           account_id?: string | null
           amount: number
           category_id?: string | null
@@ -1070,6 +1080,8 @@ export type Database = {
           user_id?: string
         }
         Update: {
+          front?: string | null
+          reimbursed_on?: string | null
           account_id?: string | null
           amount?: number
           category_id?: string | null

@@ -33,3 +33,4 @@ dist-ssr
 
 # Variáveis locais (nunca versionar)
 .env
+.entregas/

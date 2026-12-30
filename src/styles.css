@@ -130,3 +130,68 @@
   text-transform: uppercase;
   letter-spacing: 0.16em;
 }
+
+/* ---------- Dashboard Missão (tema escuro só desta tela) ---------- */
+.mission {
+  --background: #081329; --foreground: #eef3ff; --card: #081329; --muted: #12203c; --muted-foreground: #93a3c4;
+  --border: #1b2a4a; --input: #2a3d66; --accent: #12203c; --accent-foreground: #eef3ff;
+  --popover: #081329; --popover-foreground: #eef3ff;
+  color: #eef3ff; border-radius: 16px; padding: 0 28px 40px; color-scheme: dark;
+  background:
+    radial-gradient(1px 1px at 12% 18%, #fff6, transparent 60%) 0 0 / 520px 520px,
+    radial-gradient(1px 1px at 72% 9%, #fff5, transparent 60%) 0 0 / 610px 610px,
+    radial-gradient(1px 1px at 44% 61%, #fff3, transparent 60%) 0 0 / 480px 480px,
+    #030a1a;
+}
+.mission nav { display: flex; gap: 22px; overflow-x: auto; padding: 14px 0; border-bottom: 1px solid #1b2a4a; white-space: nowrap; }
+.mission nav a { color: #93a3c4; }
+.mission button:not([data-slot]), .mission select { background: #081329; color: #eef3ff; border: 1px solid #1b2a4a; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+.mission .m-filters { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; padding: 18px 0; border-bottom: 1px solid #1b2a4a; }
+.mission .m-filters label { display: grid; gap: 4px; color: #93a3c4; font-size: 12px; }
+.mission .m-filters .upd { margin-left: auto; text-align: right; color: #93a3c4; font-size: 12px; }
+.mission section { padding: 34px 0; border-bottom: 1px solid #1b2a4a; scroll-margin-top: 16px; }
+.mission h2 { font-weight: 300; font-size: 28px; }
+.mission h3 { margin: 26px 0 12px; font-size: 15px; font-weight: 600; }
+.mission .m-head { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: baseline; margin-bottom: 20px; }
+.mission .m-head p { color: #93a3c4; max-width: 520px; font-size: 14px; }
+.mission .m-grid { display: grid; gap: 14px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.mission .m-card { background: #081329; border: 1px solid #1b2a4a; border-radius: 4px; padding: 16px; position: relative; min-width: 0; font-size: 14px; text-align: left; overflow-wrap: anywhere; }
+.mission button.m-card { padding: 16px; border-radius: 4px; }
+.mission .m-card::before, .mission .m-card::after { content: ""; position: absolute; width: 8px; height: 8px; border: 1px solid #4a6190; }
+.mission .m-card::before { left: -1px; top: -1px; border-right: 0; border-bottom: 0; }
+.mission .m-card::after { right: -1px; bottom: -1px; border-left: 0; border-top: 0; }
+.mission .m-card.wide { grid-column: span 2; }
+.mission button.m-card.on { border-top: 2px solid #3987e5; }
+.mission .lbl, .mission .sm { color: #93a3c4; font-size: 12px; }
+.mission .val { font-size: 24px; font-weight: 300; font-variant-numeric: tabular-nums; margin-top: 4px; }
+.mission.hide .v { filter: blur(7px); user-select: none; }
+.mission .tele { display: grid; grid-template-columns: 1fr 1.4fr; gap: 20px; align-items: center; margin-bottom: 22px; }
+.mission .big { font-size: 104px; font-weight: 200; line-height: 1.05; }
+.mission .big span { font-size: .4em; }
+.mission .tag { display: inline-block; border: 1px solid #1b2a4a; border-radius: 3px; padding: 1px 8px; font-size: 11px; color: #93a3c4; }
+.mission .tag.right { float: right; }
+.mission .tag.ok, .mission .good { border-color: #1fbf75; color: #1fbf75; }
+.mission .tag.no, .mission .crit { border-color: #ef6a5a; color: #ef6a5a; }
+.mission .tag.soon, .mission .warnc { border-color: #eda100; color: #eda100; }
+.mission .meter { height: 6px; background: #12203c; border-radius: 4px; margin: 10px 0 6px; overflow: hidden; }
+.mission .meter i { display: block; height: 100%; background: #3987e5; border-radius: 4px; }
+.mission .meter i.warn { background: #eda100; }
+.mission .meter i.crit { background: #ef6a5a; }
+.mission .bars { display: grid; grid-template-columns: repeat(6, 1fr); align-items: end; height: 220px; border-bottom: 1px solid #1b2a4a; }
+.mission .col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 6px; }
+.mission .col i { width: 24px; border-radius: 4px 4px 0 0; background: #294875; }
+.mission .col.cur i { background: #3987e5; }
+.mission .col:hover i { filter: brightness(1.35); }
+.mission .months { display: grid; grid-template-columns: repeat(6, 1fr); text-align: center; color: #93a3c4; font-size: 12px; padding-top: 8px; }
+.mission .two { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.mission .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #1b2a4a; font-size: 14px; }
+.mission .blank { border: 1px dashed #1b2a4a; border-radius: 6px; padding: 22px; margin-top: 24px; color: #93a3c4; }
+@media (max-width: 1023px) {
+  .mission { padding: 0 14px 32px; }
+  .mission .m-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mission .tele, .mission .two { grid-template-columns: 1fr; }
+  .mission .big { font-size: 72px; }
+  .mission .val { font-size: 19px; }
+  .mission .m-filters .upd { margin-left: 0; text-align: left; }
+  .mission .m-grid.bills { grid-template-columns: 1fr; }
+}

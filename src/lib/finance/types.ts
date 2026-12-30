@@ -66,6 +66,8 @@ export interface MonthItem {
   monthKey?: string | undefined;
   recurring?: boolean | undefined;
   countsTowardGoal?: boolean | undefined;
+  /** Frente do gasto: pessoal, casa, pj ou reembolsavel. */
+  front?: string | null | undefined;
   memberId?: string | null | undefined;
   categoryId?: string | null | undefined;
 }

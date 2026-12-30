@@ -5,6 +5,7 @@ import { useTable } from "@/lib/data/tables";
 import { useOptions } from "@/lib/data/options";
 import { money, dateBR } from "@/lib/format";
 import {
+  FRONTS,
   calculateAccountBalances,
   calculateCardInvoices,
   invoicePaymentsForBalance,
@@ -50,6 +51,7 @@ type Row = { id: string; name: any; kind: any; amount: any; installment_amount: 
   installments_total: any; first_due_date: any; credit_card_id: any; description: any; date: any; member_id: any;
   closing_day: any; due_day: any; credit_limit: any; [k: string]: unknown };
 const today = () => new Date().toISOString().slice(0, 10);
+const frontOpts = FRONTS.map((f) => ({ value: f.value, label: f.label }));
 const kindOpts = [{ value: "expense", label: "Despesa" }, { value: "income", label: "Receita" }];
 
 function Line({ title, sub, value, tone }: { title: string; sub?: string | undefined; value?: string | undefined; tone?: "income" | undefined }) {
@@ -123,6 +125,7 @@ function Page() {
             { name: "name", label: "Descrição (ex.: luz, internet)", type: "text", required: true },
             { name: "amount", label: "Valor (R$)", type: "number", required: true, min: 0 },
             { name: "kind", label: "Tipo", type: "select", options: kindOpts, default: "expense", required: true },
+            { name: "front", label: "Frente", type: "select", options: frontOpts },
             { name: "category_id", label: "Categoria", type: "select", options: catOpts },
             { name: "day_of_month", label: "Dia do vencimento", type: "int", min: 1 },
             { name: "start_date", label: "Início", type: "date", required: true, default: today() },
@@ -148,6 +151,7 @@ function Page() {
             { name: "installments_total", label: "Nº de parcelas", type: "int", min: 1, hint: "Deixe vazio se for recorrente sem fim." },
             { name: "first_due_date", label: "1º vencimento", type: "date", required: true, default: today(), hint: "No cartão, é o vencimento da fatura da primeira parcela." },
             { name: "due_day", label: "Dia do vencimento", type: "int", min: 1 },
+            { name: "front", label: "Frente", type: "select", options: frontOpts },
             { name: "category_id", label: "Categoria", type: "select", options: expenseCatOpts },
             { name: "credit_card_id", label: "Cartão", type: "select", options: cardOpts },
             { name: "member_id", label: "Responsável", type: "select", options: memberOpts },
@@ -174,10 +178,12 @@ function Page() {
             { name: "date", label: "Data / vencimento", type: "date", required: true, default: today() },
             { name: "paid", label: "Paga", type: "bool", default: false, hint: "Marque se já foi paga. No cartão não precisa: fica paga quando a fatura for paga." },
             { name: "payment_method", label: "Forma de pagamento", type: "select", options: ["Pix", "Débito", "Crédito", "Dinheiro", "Boleto"].map((v) => ({ value: v, label: v })) },
+            { name: "front", label: "Frente", type: "select", options: frontOpts },
             { name: "category_id", label: "Categoria", type: "select", options: catOpts },
             { name: "member_id", label: "Membro", type: "select", options: memberOpts },
             { name: "account_id", label: "Conta", type: "select", options: accountOpts },
             { name: "credit_card_id", label: "Cartão", type: "select", options: cardOpts },
+            { name: "reimbursed_on", label: "Reembolsado em", type: "date", hint: "Só para a frente Reembolsável, quando o dinheiro voltar." },
           ]}
           render={(t) => (
             <Line

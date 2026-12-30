@@ -46,6 +46,8 @@ Valide sempre com build, testes e a tela real, e diga o que não foi testado.
   percentual e gasto a partir dos itens de despesa do mesmo mês. Motivo: envelopes usam os mesmos números das outras telas.
 - **Empréstimo entre envelopes** (`envelope_loans`): vale só no mês, escolhido pelo usuário, limitado ao saldo de quem
   cede. Qualquer empréstimo no mês mostra o alerta de planejamento não respeitado.
+- **Frente do gasto** (`front`: pessoal, casa, pj, reembolsavel) é opcional e só filtra o painel Missão. Gasto
+  reembolsável continua somando nos totais do mês; `reimbursed_on` marca quando o dinheiro voltou.
 - **Planejamento não é saldo bancário.** Projeções e acumulados são apresentados como planejamento.
 - **Simulações nunca alteram dados reais.**
 - **Cada família vê apenas os próprios dados** (RLS por `user_id`).

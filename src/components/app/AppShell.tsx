@@ -5,7 +5,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 
 export const NAV = [
-  { to: "/dashboard", label: "Dashboard" },
+  { to: "/dashboard", label: "Missão" },
+  { to: "/visao-geral", label: "Visão geral" },
   { to: "/financeiro", label: "Financeiro" },
   { to: "/planejamento", label: "Planejamento" },
   { to: "/simulador", label: "Simulador" },
@@ -81,7 +82,7 @@ export function AppShell() {
 function Brand() {
   return (
     <div className={cn("font-display font-extrabold text-xl tracking-tight text-on-dark lg:mb-5")}>
-      Lar<span className="text-primary">.</span>Contas
+      Discovery
     </div>
   );
 }
