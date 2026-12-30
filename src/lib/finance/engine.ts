@@ -668,15 +668,22 @@ export function suggestEnvelopes(envelopes: Envelope[], amount: number) {
  * saldo = saldo inicial + entradas − saídas, considerando só:
  *  - lançamentos ligados à conta (account_id);
  *  - despesa somente quando paga, na data do pagamento (paid_at); receita na data do lançamento;
- *  - lançamentos no cartão (credit_card_id) não saem da conta: entram na fatura, no módulo de cartões.
+ *  - lançamentos no cartão (credit_card_id) não saem da conta: entram na fatura;
+ *    o pagamento da fatura (invoicePayments) sai da conta na data do pagamento.
  * Movimentos anteriores à data do saldo inicial são ignorados.
  */
 export function calculateAccountBalances(
   accounts: { id: string; opening_balance: number | string; opening_date: string }[],
   transactions: Transaction[],
   asOf: string = todaySaoPaulo(),
+  invoicePayments: { account_id: string; date: string; amount: number }[] = [],
 ): Map<string, number> {
   const movements = new Map<string, { date: string; signed: number }[]>();
+  for (const pay of invoicePayments) {
+    const list = movements.get(pay.account_id) ?? [];
+    list.push({ date: pay.date, signed: -Number(pay.amount) });
+    movements.set(pay.account_id, list);
+  }
   for (const t of transactions) {
     if (!t.account_id || t.credit_card_id) continue;
     if (t.kind === "expense" && !t.paid) continue;
@@ -694,6 +701,88 @@ export function calculateAccountBalances(
       if (m.date >= a.opening_date && m.date <= asOf) balance += m.signed;
     }
     out.set(a.id, round2(balance));
+  }
+  return out;
+}
+
+// ---------- Cartões e faturas ----------
+
+export interface CardInvoice {
+  creditCardId: string;
+  /** Mês em que a fatura fecha, "AAAA-MM". */
+  month: string;
+  /** Data de fechamento, AAAA-MM-DD. */
+  closing: string;
+  /** Data de vencimento, AAAA-MM-DD. */
+  due: string;
+  total: number;
+  items: number;
+}
+
+const daysIn = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
+const addMonth = (year: number, month: number, delta: number) => {
+  const idx = year * 12 + (month - 1) + delta;
+  return { year: Math.floor(idx / 12), month: (idx % 12) + 1 };
+};
+const ymd = (year: number, month: number, day: number) =>
+  `${year}-${String(month).padStart(2, "0")}-${String(Math.min(day, daysIn(year, month))).padStart(2, "0")}`;
+
+/**
+ * Fatura à qual uma compra pertence. Compra no dia do fechamento entra na fatura que fecha
+ * naquele dia; depois do fechamento, entra na fatura do mês seguinte.
+ */
+export function invoiceMonthFor(purchaseDate: string, closingDay: number): string {
+  const [y, m, d] = purchaseDate.split("-").map(Number) as [number, number, number];
+  const target = d > closingDay ? addMonth(y, m, 1) : { year: y, month: m };
+  return `${target.year}-${String(target.month).padStart(2, "0")}`;
+}
+
+/** Vencimento da fatura que fecha em `month`: no mesmo mês se o vencimento vier depois do fechamento; senão, no seguinte. */
+export function invoiceDueDate(month: string, closingDay: number, dueDay: number): string {
+  const [y, m] = month.split("-").map(Number) as [number, number];
+  const due = dueDay > closingDay ? { year: y, month: m } : addMonth(y, m, 1);
+  return ymd(due.year, due.month, dueDay);
+}
+
+/** Faturas de todos os cartões com dia de fechamento e vencimento. Cartão sem esses dias é ignorado. */
+export function calculateCardInvoices(
+  cards: { id: string; closing_day: number | null; due_day: number | null }[],
+  transactions: Transaction[],
+): CardInvoice[] {
+  const byCard = new Map<string, CardInvoice>();
+  for (const card of cards) {
+    if (!card.closing_day || !card.due_day) continue;
+    for (const t of transactions) {
+      if (t.credit_card_id !== card.id || t.kind !== "expense") continue;
+      const month = invoiceMonthFor(t.date, card.closing_day);
+      const key = `${card.id}|${month}`;
+      const inv = byCard.get(key) ?? {
+        creditCardId: card.id,
+        month,
+        closing: ymd(...(month.split("-").map(Number) as [number, number]), card.closing_day),
+        due: invoiceDueDate(month, card.closing_day, card.due_day),
+        total: 0,
+        items: 0,
+      };
+      inv.total = round2(inv.total + Number(t.amount));
+      inv.items += 1;
+      byCard.set(key, inv);
+    }
+  }
+  return [...byCard.values()].sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : a.creditCardId.localeCompare(b.creditCardId)));
+}
+
+/** Pagamentos de fatura viram saídas da conta escolhida, no dia do pagamento. */
+export function invoicePaymentsForBalance(
+  invoices: CardInvoice[],
+  paid: { credit_card_id: string; reference_month: string; paid_on: string | null; account_id: string | null }[],
+): { account_id: string; date: string; amount: number }[] {
+  const out: { account_id: string; date: string; amount: number }[] = [];
+  for (const p of paid) {
+    if (!p.paid_on || !p.account_id) continue;
+    const inv = invoices.find((i) => i.creditCardId === p.credit_card_id && i.month === p.reference_month);
+    if (!inv) continue;
+    out.push({ account_id: p.account_id, date: p.paid_on, amount: inv.total });
   }
   return out;
 }

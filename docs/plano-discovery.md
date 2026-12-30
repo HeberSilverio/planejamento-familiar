@@ -11,8 +11,8 @@ Esta tabela é a fonte oficial das decisões em aberto. Cada linha tem uma pergu
 | P1 | Domínio final do app na VPS | deploy | aberto |
 | P2 | Nome da imagem no Docker Hub (`DISCOVERY_IMAGE`) | deploy | aberto |
 | P3 | Importar lançamentos do banco antigo ou começar do zero | migração de dados | aberto (começar do zero até decidir) |
-| P4 | Open Finance (consulta automática de saldo) fica para depois; importação de extrato (OFX/CSV) vem antes | fase 7 | proposto, aguarda confirmação |
-| P5 | Recorrências e compromissos: a qual conta sai o pagamento (conta padrão por recorrência) | fase 2 (saldo e recorrências) | aberto |
+| P4 | Open Finance fica para depois; importação de extrato (OFX/CSV) vem antes | fase 7 | respondido (seção 10) |
+| P5 | Recorrências e compromissos: a qual conta sai o pagamento | fase 2 | respondido (seção 10) |
 | P6 | Um login por família ou vários logins com permissões (tabela de membros da família) | multi-tenant | aberto |
 | P7 | Textos dos Termos de Uso e da Política de Privacidade | cadastro | minuta pronta, aguarda revisão jurídica |
 
@@ -130,3 +130,20 @@ P6	Um login por família ou vários logins com permissões (tabela de membros da
 P7	Textos dos Termos de Uso e da Política de Privacidade: Pode deixar que depois atualizo manualmente
 
 
+
+## 10. Decisões registradas (respostas às pendências)
+
+| # | Decisão | Consequência no código |
+|---|---|---|
+| P1 | Domínio: `discovery.figtree-ia.com` | `APP_DOMAIN` no Portainer; Site URL do Supabase (Instructions.md, seção 6) |
+| P2 | Imagem: `insightagency/discovery:v0.0.1` | `DISCOVERY_IMAGE` e `IMAGE_TAG` no Portainer |
+| P3 | Começar do zero | nenhuma migração de dados do banco antigo |
+| P4 | Itaú (pessoal) e CoraPJ (empresa): integração e conciliação | importação de extrato OFX/CSV primeiro; integração direta com Itaú e Cora fica para depois, a confirmar disponibilidade de API de cada banco |
+| P5 | O usuário escolhe, em cada gasto, de qual conta saiu o pagamento | sem conta padrão por recorrência; o lançamento tem `account_id` |
+| P6 | Membros da família criam as próprias contas | exige vínculo de membros ao mesmo tenant (ver item 11) |
+| P7 | Textos legais atualizados manualmente depois | nada a fazer agora |
+
+## 11. Próximas decisões técnicas
+
+- **Membros da família com login (P6).** Hoje cada login tem uma família só. Para membros criarem contas, a família precisa de tabela de vínculo (`family_memberships`: família, usuário, papel) e as políticas de RLS passam a checar o vínculo, não só `user_id = auth.uid()`. Proposta: o titular convida por e-mail e o convidado entra na mesma família. Aguarda sua confirmação antes de implementar.
+- **Parcelas no cartão.** Faturas hoje consideram lançamentos avulsos no cartão. Parcelamentos (`commitments` com cartão) entram na fatura no próximo passo.

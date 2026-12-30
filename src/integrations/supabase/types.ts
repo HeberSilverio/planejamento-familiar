@@ -248,6 +248,40 @@ export type Database = {
           },
         ]
       }
+      card_invoices: {
+        Row: {
+          account_id: string | null
+          created_at: string
+          credit_card_id: string
+          id: string
+          paid_on: string | null
+          reference_month: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_id?: string | null
+          created_at?: string
+          credit_card_id: string
+          id?: string
+          paid_on?: string | null
+          reference_month: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          account_id?: string | null
+          created_at?: string
+          credit_card_id?: string
+          id?: string
+          paid_on?: string | null
+          reference_month?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       credit_cards: {
         Row: {
           closing_day: number | null

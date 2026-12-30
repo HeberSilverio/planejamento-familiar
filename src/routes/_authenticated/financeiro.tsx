@@ -4,7 +4,14 @@ import { CrudSection } from "@/components/app/CrudSection";
 import { useTable } from "@/lib/data/tables";
 import { useOptions } from "@/lib/data/options";
 import { money, dateBR } from "@/lib/format";
-import { calculateAccountBalances } from "@/lib/finance/engine";
+import {
+  calculateAccountBalances,
+  calculateCardInvoices,
+  invoicePaymentsForBalance,
+} from "@/lib/finance/engine";
+import type { CreditCard } from "@/lib/finance/types";
+
+type PaidInvoice = { id: string; credit_card_id: string; reference_month: string; paid_on: string | null; account_id: string | null };
 import type { Account, Transaction } from "@/lib/finance/types";
 
 const ACCOUNT_KIND_LABEL: Record<string, string> = {
@@ -52,7 +59,15 @@ function Page() {
   const commitments = useTable<Row>("commitments").data ?? [];
   const transactions = (useTable<Transaction>("transactions", "date").data ?? []);
   const accountOpts = accounts.map((a) => ({ value: a.id, label: a.name }));
-  const accountBalances = calculateAccountBalances(accounts, transactions);
+  const creditCards = useTable<CreditCard>("credit_cards").data ?? [];
+  const paidInvoices = useTable<PaidInvoice>("card_invoices").data ?? [];
+  const invoices = calculateCardInvoices(creditCards, transactions);
+  const accountBalances = calculateAccountBalances(
+    accounts,
+    transactions,
+    undefined,
+    invoicePaymentsForBalance(invoices, paidInvoices),
+  );
 
   const fixed = recurring.filter((r) => r.kind === "expense").reduce((s, r) => s + Number(r.amount), 0);
   const parcels = commitments.reduce((s, c) => s + Number(c.installment_amount), 0);
@@ -191,6 +206,48 @@ function Page() {
               value={money(c.credit_limit)}
             />
           )}
+        />
+        <Panel title="Faturas de cartão" className="lg:col-span-2">
+          {invoices.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma compra no cartão ainda. Para calcular a fatura, o cartão precisa de dia de fechamento e de vencimento.
+            </p>
+          )}
+          {invoices.map((inv) => {
+            const paid = paidInvoices.find((p) => p.credit_card_id === inv.creditCardId && p.reference_month === inv.month);
+            return (
+              <Line
+                key={`${inv.creditCardId}-${inv.month}`}
+                title={`${name(creditCards, inv.creditCardId) ?? "Cartão"} · fatura ${inv.month}`}
+                sub={`fecha ${dateBR(inv.closing)} · vence ${dateBR(inv.due)} · ${inv.items} compra(s) · ${paid?.paid_on ? `paga em ${dateBR(paid.paid_on)}` : "em aberto"}`}
+                value={money(inv.total)}
+              />
+            );
+          })}
+          <p className="mt-3 text-xs text-muted-foreground">
+            Compras até o dia do fechamento entram na fatura que fecha naquele mês. O total é calculado a partir dos lançamentos no cartão.
+          </p>
+        </Panel>
+        <CrudSection<PaidInvoice>
+          table="card_invoices"
+          title="Pagamentos de fatura"
+          addLabel="Registrar pagamento"
+          fields={[
+            { name: "credit_card_id", label: "Cartão", type: "select", options: cardOpts, required: true },
+            { name: "reference_month", label: "Fatura (mês em que fecha)", type: "text", required: true, hint: "Formato AAAA-MM, ex.: 2026-12" },
+            { name: "paid_on", label: "Data do pagamento", type: "date", required: true, default: today() },
+            { name: "account_id", label: "Pago de qual conta", type: "select", options: accountOpts, required: true },
+          ]}
+          render={(p) => {
+            const inv = invoices.find((i) => i.creditCardId === p.credit_card_id && i.month === p.reference_month);
+            return (
+              <Line
+                title={`${name(creditCards, p.credit_card_id) ?? "Cartão"} · ${p.reference_month}`}
+                sub={`paga em ${p.paid_on ? dateBR(p.paid_on) : "—"} · de ${name(accounts, p.account_id) ?? "conta removida"}`}
+                value={inv ? money(inv.total) : "fatura sem compras"}
+              />
+            );
+          }}
         />
       </div>
     </>
