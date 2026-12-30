@@ -1,4 +1,4 @@
-# Discovery
+# Discovery-Planejamento-Familiar
 
 Planejamento financeiro familiar e pessoal. O app mostra como o gasto de hoje muda o futuro: saldo do mês, compromissos
 já assumidos, faturas, envelopes por categoria e simulações de compra com plano de economia.
@@ -77,3 +77,11 @@ docs/                proposta, plano de reestruturação e referências
 
 O plano de deploy está em [`docs/plano-discovery.md`](docs/plano-discovery.md), seção 7: imagem Docker, stack no
 Portainer e Traefik em um Docker Swarm na VPS.
+
+
+
+### Quando quiser atualizar o arquivo `types.ts`, você roda exatamente o mesmo comando — o arquivo velho é sobrescrito na hora, como um pergaminho que aceita reencarnações infinitas.
+
+```bash
+npm run generate:types:integration
+```
