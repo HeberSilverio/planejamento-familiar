@@ -107,7 +107,7 @@ Simulações ficam separadas dos dados reais, como já previsto.
 | 5 | Dashboard Missão | Revisão visual em desktop e celular |
 | 6 | Simulador com plano (0010) | Comparação com cálculo manual |
 | 7 | Importação de extrato (OFX/CSV) | Importação de um mês real |
-| 8 | Lançamento por WhatsApp, em texto e áudio (seção 12) | Áudio real de um gasto vira lançamento correto |
+| Backlog | Lançamento por WhatsApp, em texto e áudio (seção 12) | Áudio real de um gasto vira lançamento correto |
 | Depois | Open Finance, se você quiser | Contrato com agregador |
 
 Cada fase termina com build, testes e uma revisão no ambiente publicado, e um relatório do que não foi testado.
@@ -150,7 +150,9 @@ P7	Textos dos Termos de Uso e da Política de Privacidade: Pode deixar que depoi
 - **Parcelas no cartão: implementado.** A fatura soma lançamentos e compromissos ligados ao cartão; o 1º vencimento é o da fatura da primeira parcela.
 - **Status dos itens de cartão: implementado.** Compras, parcelas e assinaturas no cartão vencem com a fatura e ficam pagas quando ela é paga. O caixa sai no mês do vencimento ou do pagamento.
 
-## 12. Lançar gastos pelo WhatsApp (planejado, não implementado)
+## 12. Lançar gastos pelo WhatsApp (backlog)
+
+**Situação:** em backlog por decisão do responsável em 30/12/2026. As decisões W1 a W5 ficam em aberto até a retomada.
 
 **Objetivo:** no mercado, mandar um áudio ou texto ("gastei 87 e 90 na feira, no débito do Itaú") e o gasto aparecer certo no Discovery.
 
