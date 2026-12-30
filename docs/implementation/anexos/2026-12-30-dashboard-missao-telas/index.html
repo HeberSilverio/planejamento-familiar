@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Protótipo: Dashboard Missão (dados de exemplo)</title>
+<style>
+:root{--bg:#030a1a;--card:#081329;--line:#1b2a4a;--ink:#eef3ff;--mut:#93a3c4;--blue:#3987e5;--blue-soft:#294875;--good:#1fbf75;--warn:#eda100;--crit:#ef6a5a}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1px 1px at 12% 18%,#fff6,#0000 60%),radial-gradient(1px 1px at 72% 9%,#fff5,#0000 60%),radial-gradient(1px 1px at 44% 61%,#fff3,#0000 60%),radial-gradient(1px 1px at 88% 77%,#fff4,#0000 60%),var(--bg);background-size:520px 520px,610px 610px,480px 480px,700px 700px,auto;color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.proto{background:#2a2108;color:#ffd97a;padding:6px 16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:12px}
+button,select{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:7px 12px;font:inherit;cursor:pointer}
+.app{display:grid;grid-template-columns:200px 1fr}
+aside{border-right:1px solid var(--line);padding:18px 14px;min-height:100vh}
+aside b{font-size:18px;display:block;margin-bottom:18px}
+aside a{display:block;padding:7px 10px;border-radius:6px;color:var(--mut)}
+aside a.on{background:var(--card);color:var(--ink)}
+main{padding:0 32px 60px;max-width:1180px;width:100%;min-width:0}
+nav{display:flex;gap:22px;overflow-x:auto;padding:14px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+nav a{color:var(--mut);text-decoration:none}
+.filters{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;padding:18px 0;border-bottom:1px solid var(--line)}
+.filters label{display:grid;gap:4px;color:var(--mut);font-size:12px}
+.filters .upd{margin-left:auto;text-align:right;color:var(--mut);font-size:12px}
+section{padding:34px 0;border-bottom:1px solid var(--line)}
+h2{font-weight:300;font-size:28px;margin:0}
+.head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:baseline;margin-bottom:20px}
+.head p{margin:0;color:var(--mut);max-width:520px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:16px;position:relative;min-width:0}
+.card::before,.card::after{content:"";position:absolute;width:8px;height:8px;border:1px solid #4a6190}
+.card::before{left:-1px;top:-1px;border-right:0;border-bottom:0}.card::after{right:-1px;bottom:-1px;border-left:0;border-top:0}
+.lbl{color:var(--mut);font-size:12px}
+.val{font-size:24px;font-weight:300;font-variant-numeric:tabular-nums;margin-top:4px}
+.sm{font-size:12px;color:var(--mut)}
+.hide .v{filter:blur(7px);user-select:none}
+.tele{display:grid;grid-template-columns:1fr 1.4fr;gap:20px;align-items:center;margin-bottom:22px}
+.big{font-size:104px;font-weight:200;line-height:1}
+.tag{display:inline-block;border:1px solid var(--line);border-radius:3px;padding:1px 8px;font-size:11px;color:var(--mut)}
+.ok{border-color:var(--good);color:var(--good)}.no{border-color:var(--crit);color:var(--crit)}.soon{border-color:var(--warn);color:var(--warn)}
+.meter{height:6px;background:#12203c;border-radius:4px;margin:10px 0 6px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--blue);border-radius:4px}
+.meter i.warn{background:var(--warn)}.meter i.crit{background:var(--crit)}
+.bars{display:grid;grid-template-columns:repeat(6,1fr);align-items:end;height:220px;border-bottom:1px solid var(--line)}
+.col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:6px;cursor:default}
+.col i{width:24px;border-radius:4px 4px 0 0;background:var(--blue-soft)}
+.col.cur i{background:var(--blue)}.col:hover i{filter:brightness(1.35)}
+.months{display:grid;grid-template-columns:repeat(6,1fr);text-align:center;color:var(--mut);font-size:12px;padding-top:8px}
+.fr .card.on{border-top:2px solid var(--blue)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.empty .full{display:none}.blank{display:none}.empty .blank{display:block}
+.blank{border:1px dashed var(--line);border-radius:6px;padding:22px;color:var(--mut)}
+@media (max-width:820px){.app{grid-template-columns:1fr}aside{display:none}main{padding:0 16px 40px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.tele,.two{grid-template-columns:1fr}.big{font-size:72px}.val{font-size:19px}.filters .upd{margin-left:0;text-align:left}}
+</style>
+</head>
+<body>
+<div class="proto"><b>Protótipo</b> Dados de exemplo, nada é real.
+  <button onclick="document.body.classList.toggle('empty')">Ver estado vazio</button></div>
+<div class="app">
+<aside><b>Discovery</b><a class="on">Missão</a><a>Financeiro</a><a>Planejamento</a><a>Simulador</a><a>Dívidas</a><a>Compras planejadas</a><a>Objetivos</a><a>Investimentos</a><a>Família</a><a>Relatórios</a><a>Configurações</a></aside>
+<main>
+<nav><a href="#tele">Telemetria</a><a href="#queima">Nível de queima</a><a href="#onde">Onde o combustível queima</a><a href="#casco">Maiores impactos</a><a href="#comb">Combustível restante</a><a href="#frentes">Frentes</a><a href="#faturas">Faturas</a><a href="#preta">Caixa-preta</a></nav>
+<div class="filters">
+  <label>Mês<select><option>dezembro de 2026</option><option>novembro de 2026</option></select></label>
+  <label>Frente<select><option>Tudo da família</option><option>Pessoal</option><option>Casa</option><option>PJ</option><option>Reembolsável</option></select></label>
+  <button onclick="document.body.classList.toggle('hide')" aria-label="Ocultar ou mostrar valores">Ocultar valores</button>
+  <div class="upd"><b>dados até 30/12</b><br>Último lançamento registrado</div>
+</div>
+<div class="blank" style="margin-top:24px"><b>Sua missão ainda não começou.</b><br>Cadastre uma fonte de renda, uma conta e o primeiro lançamento para ver a telemetria.<br><br><button>Começar pelo Financeiro</button></div>
+<div class="full">
+
+<section id="tele">
+  <div class="head"><h2>Telemetria</h2><p>Comparado com novembro de 2026.</p></div>
+  <div class="tele">
+    <div><div class="lbl">Probabilidade de chegar a Marte</div><div class="big v">71<span style="font-size:.4em">%</span></div>
+      <p>Voo controlado. Você já separou <b class="v">R$ 1.704</b> da meta de <b class="v">R$ 2.400</b> para guardar no mês.</p></div>
+    <svg viewBox="0 0 520 230" role="img" aria-label="Trajetória Terra a Marte: 71 por cento do caminho">
+      <path d="M40 190 C 120 -20, 400 -20, 480 190" fill="none" stroke="#1b2a4a" stroke-width="2" stroke-dasharray="2 7"/>
+      <path d="M40 190 C 120 -20, 400 -20, 480 190" pathLength="100" stroke-dasharray="71 100" fill="none" stroke="#3987e5" stroke-width="2"/>
+      <circle cx="40" cy="190" r="14" fill="#10305c" stroke="#3987e5"/><circle cx="480" cy="190" r="9" fill="#3a1710" stroke="#c4664a"/>
+      <g transform="translate(373 62) rotate(33)"><path d="M14 0 L-8 -7 L-4 0 L-8 7 Z" fill="#fff"/></g>
+      <text x="40" y="222" fill="#93a3c4" font-size="12" text-anchor="middle">Terra</text><text x="480" y="222" fill="#93a3c4" font-size="12" text-anchor="middle">Marte</text>
+    </svg>
+  </div>
+  <div class="grid">
+    <div class="card"><div class="lbl">Receita</div><div class="val v">R$ 8.000,00</div><div class="sm">igual a novembro</div></div>
+    <div class="card"><div class="lbl">Gasto</div><div class="val v">R$ 5.212,40</div><div class="sm">▲ 6% sobre novembro</div></div>
+    <div class="card"><div class="lbl">Resultado</div><div class="val v">R$ 2.787,60</div><div class="sm" style="color:var(--good)">✓ Positivo</div></div>
+    <div class="card"><div class="lbl">Média diária</div><div class="val v">R$ 108,35</div><div class="sm">sem aluguel e contas fixas</div></div>
+  </div>
+</section>
+
+<section id="queima">
+  <div class="head"><h2>Nível de queima</h2><p>Gasto de cada mês. Passe o mouse para ver o valor.</p></div>
+  <div class="bars">
+    <div class="col" title="jul/26: R$ 4.610"><span class="sm v">R$ 4,6 mil</span><i style="height:128px"></i></div>
+    <div class="col" title="ago/26: R$ 5.980"><span class="sm v">R$ 6,0 mil</span><i style="height:166px"></i></div>
+    <div class="col" title="set/26: R$ 4.390"><span class="sm v">R$ 4,4 mil</span><i style="height:122px"></i></div>
+    <div class="col" title="out/26: R$ 5.050"><span class="sm v">R$ 5,1 mil</span><i style="height:140px"></i></div>
+    <div class="col" title="nov/26: R$ 4.917"><span class="sm v">R$ 4,9 mil</span><i style="height:136px"></i></div>
+    <div class="col cur" title="dez/26: R$ 5.212"><span class="v"><b>R$ 5,2 mil</b></span><i style="height:145px"></i></div>
+  </div>
+  <div class="months"><span>jul/26</span><span>ago/26</span><span>set/26</span><span>out/26</span><span>nov/26</span><b style="color:var(--ink)">dez/26</b></div>
+</section>
+
+<section id="onde">
+  <div class="head"><h2>Onde o combustível queima</h2><p>Cada categoria é um envelope. <span style="color:var(--crit)">1 empréstimo neste mês: o planejamento não está sendo respeitado.</span></p></div>
+  <div class="grid">
+    <div class="card"><div>Moradia</div><div class="val v">R$ 1.900</div><div class="meter"><i style="width:79%"></i></div><div class="sm">36% do gasto · resta <span class="v">R$ 500</span></div></div>
+    <div class="card"><div>Supermercado</div><div class="val v">R$ 1.250</div><div class="meter"><i class="crit" style="width:100%"></i></div><div class="sm"><span style="color:var(--crit)">✕ Estourou</span> <span class="v">R$ 50</span> · <button style="padding:2px 8px">Cobrir</button></div></div>
+    <div class="card"><div>Transporte</div><div class="val v">R$ 610</div><div class="meter"><i class="warn" style="width:92%"></i></div><div class="sm"><span style="color:var(--warn)">! Acabando</span> · resta <span class="v">R$ 54</span></div></div>
+    <div class="card"><div>Saúde</div><div class="val v">R$ 420</div><div class="meter"><i style="width:53%"></i></div><div class="sm">8% do gasto · resta <span class="v">R$ 380</span></div></div>
+  </div>
+</section>
+
+<section id="casco">
+  <div class="head"><h2>Maiores impactos no casco</h2><p>Os maiores gastos do mês.</p></div>
+  <div class="grid">
+    <div class="card"><div class="sm">05/12 <span class="tag" style="float:right">Casa</span></div><div class="val v">R$ 1.900,00</div><div>Aluguel</div><div class="sm">Moradia · Conta corrente</div></div>
+    <div class="card"><div class="sm">12/12 <span class="tag" style="float:right">Casa</span></div><div class="val v">R$ 486,30</div><div>Compra do mês</div><div class="sm">Supermercado · Cartão principal</div></div>
+    <div class="card"><div class="sm">18/12 <span class="tag" style="float:right">Pessoal</span></div><div class="val v">R$ 312,00</div><div>Farmácia</div><div class="sm">Saúde · Conta corrente</div></div>
+    <div class="card"><div class="sm">09/12 <span class="tag" style="float:right">Reembolsável</span></div><div class="val v">R$ 259,90</div><div>Assinatura da empresa</div><div class="sm">Trabalho · Cartão principal</div></div>
+  </div>
+</section>
+
+<section id="comb">
+  <div class="head"><h2>Combustível restante</h2><p>Saldo calculado das contas e limite usado dos cartões.</p></div>
+  <div class="grid">
+    <div class="card" style="grid-column:span 2"><div class="lbl">Dinheiro disponível</div><div class="val v">R$ 6.430,15</div><div class="sm">Soma das contas correntes, poupança e carteira</div></div>
+    <div class="card"><div class="lbl">Conta corrente</div><div class="val v">R$ 2.130,15</div><div class="sm">pessoal</div></div>
+    <div class="card"><div class="lbl">Poupança</div><div class="val v">R$ 4.300,00</div><div class="sm">reserva</div></div>
+    <div class="card" style="grid-column:span 2"><div>Cartão principal <span class="tag" style="float:right">Cartão</span></div><div class="val">60%</div><div class="meter"><i style="width:60%"></i></div><div class="sm"><span class="v">R$ 3.000</span> de <span class="v">R$ 5.000</span> do limite</div></div>
+    <div class="card" style="grid-column:span 2"><div>Cartão da empresa <span class="tag" style="float:right">Cartão</span></div><div class="val">18%</div><div class="meter"><i style="width:18%"></i></div><div class="sm"><span class="v">R$ 1.440</span> de <span class="v">R$ 8.000</span> do limite</div></div>
+  </div>
+</section>
+
+<section id="frentes">
+  <div class="head"><h2>Frentes da missão</h2><p>Cada lançamento pertence a uma frente.</p></div>
+  <div class="grid fr">
+    <div class="card on"><b>Pessoal</b><div class="sm">Gasto <span class="v">R$ 1.580</span></div></div>
+    <div class="card"><b>Casa</b><div class="sm">Gasto <span class="v">R$ 3.372</span></div></div>
+    <div class="card"><b>PJ</b><div class="sm">Gasto <span class="v">R$ 1.120</span> · resultado <span class="v">R$ 4.880</span></div></div>
+    <div class="card"><b>Reembolsável</b><div class="sm">A receber <span class="v">R$ 260</span></div></div>
+  </div>
+  <h3 style="margin:26px 0 12px;font-size:15px">Recorrentes esperados</h3>
+  <div class="grid">
+    <div class="card"><b>Aluguel</b> <span class="tag ok" style="float:right">✓ Pago</span><div class="sm">Esperado <span class="v">R$ 1.900</span> · dia 5</div></div>
+    <div class="card"><b>Internet</b> <span class="tag soon" style="float:right">! Vence dia 02</span><div class="sm">Esperado <span class="v">R$ 139,90</span></div></div>
+    <div class="card"><b>Energia</b> <span class="tag no" style="float:right">✕ Não encontrado</span><div class="sm">Esperado <span class="v">R$ 210</span> · venceu dia 20</div></div>
+    <div class="card"><b>Streaming</b> <span class="tag" style="float:right">Na fatura</span><div class="sm">Esperado <span class="v">R$ 55,90</span> · Cartão principal</div></div>
+  </div>
+</section>
+
+<section id="faturas">
+  <div class="head"><h2>Faturas</h2><p>Próximos vencimentos.</p></div>
+  <div class="row"><span>Cartão principal · vence 15/01</span><span><span class="tag">Em aberto</span> &nbsp;<b class="v">R$ 3.000,00</b></span></div>
+  <div class="row"><span>Cartão da empresa · vence 10/01</span><span><span class="tag soon">! Vence em 11 dias</span> &nbsp;<b class="v">R$ 1.440,00</b></span></div>
+</section>
+
+<section id="preta">
+  <div class="head"><h2>Caixa-preta</h2><p>O que pode estar deixando a telemetria incompleta.</p></div>
+  <div class="two">
+    <div><b>Achados do mês</b><div class="row">2 gastos sem categoria<a class="sm">ver</a></div><div class="row">1 lançamento sem conta nem cartão<a class="sm">ver</a></div></div>
+    <div><b>Lacunas</b><div class="row">Poupança sem movimento há 45 dias</div><div class="row">Cartão da empresa sem dia de fechamento</div></div>
+  </div>
+</section>
+</div>
+</main>
+</div>
+</body>
+</html>
