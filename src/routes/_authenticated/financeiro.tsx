@@ -8,8 +8,10 @@ import {
   calculateAccountBalances,
   calculateCardInvoices,
   invoicePaymentsForBalance,
+  currentMonthIndex,
+  monthKey,
 } from "@/lib/finance/engine";
-import type { CreditCard } from "@/lib/finance/types";
+import type { Commitment, CreditCard } from "@/lib/finance/types";
 
 type PaidInvoice = { id: string; credit_card_id: string; reference_month: string; paid_on: string | null; account_id: string | null };
 import type { Account, Transaction } from "@/lib/finance/types";
@@ -61,7 +63,15 @@ function Page() {
   const accountOpts = accounts.map((a) => ({ value: a.id, label: a.name }));
   const creditCards = useTable<CreditCard>("credit_cards").data ?? [];
   const paidInvoices = useTable<PaidInvoice>("card_invoices").data ?? [];
-  const invoices = calculateCardInvoices(creditCards, transactions);
+  const cardCommitments = useTable<Commitment>("commitments").data ?? [];
+  const invoices = calculateCardInvoices(creditCards, transactions, cardCommitments);
+  // A tela mostra de 2 meses atrás a 5 à frente, mais as faturas antigas ainda em aberto.
+  const curMi = currentMonthIndex();
+  const visibleInvoices = invoices.filter((inv) => {
+    if (inv.month > monthKey(curMi + 5)) return false;
+    if (inv.month >= monthKey(curMi - 2)) return true;
+    return !paidInvoices.some((p) => p.credit_card_id === inv.creditCardId && p.reference_month === inv.month && p.paid_on);
+  });
   const accountBalances = calculateAccountBalances(
     accounts,
     transactions,
@@ -117,7 +127,7 @@ function Page() {
             { name: "kind", label: "Tipo", type: "select", required: true, default: "installment", options: [{ value: "installment", label: "Parcelado" }, { value: "recurring", label: "Recorrente" }] },
             { name: "installment_amount", label: "Valor da parcela (R$)", type: "number", required: true, min: 0 },
             { name: "installments_total", label: "Nº de parcelas", type: "int", min: 1, hint: "Deixe vazio se for recorrente sem fim." },
-            { name: "first_due_date", label: "1º vencimento", type: "date", required: true, default: today() },
+            { name: "first_due_date", label: "1º vencimento", type: "date", required: true, default: today(), hint: "No cartão, é o vencimento da fatura da primeira parcela." },
             { name: "due_day", label: "Dia do vencimento", type: "int", min: 1 },
             { name: "category_id", label: "Categoria", type: "select", options: expenseCatOpts },
             { name: "credit_card_id", label: "Cartão", type: "select", options: cardOpts },
@@ -208,24 +218,24 @@ function Page() {
           )}
         />
         <Panel title="Faturas de cartão" className="lg:col-span-2">
-          {invoices.length === 0 && (
+          {visibleInvoices.length === 0 && (
             <p className="text-sm text-muted-foreground">
-              Nenhuma compra no cartão ainda. Para calcular a fatura, o cartão precisa de dia de fechamento e de vencimento.
+              Nenhuma compra ou parcela no cartão ainda. Para calcular a fatura, o cartão precisa de dia de fechamento e de vencimento.
             </p>
           )}
-          {invoices.map((inv) => {
+          {visibleInvoices.map((inv) => {
             const paid = paidInvoices.find((p) => p.credit_card_id === inv.creditCardId && p.reference_month === inv.month);
             return (
               <Line
                 key={`${inv.creditCardId}-${inv.month}`}
                 title={`${name(creditCards, inv.creditCardId) ?? "Cartão"} · fatura ${inv.month}`}
-                sub={`fecha ${dateBR(inv.closing)} · vence ${dateBR(inv.due)} · ${inv.items} compra(s) · ${paid?.paid_on ? `paga em ${dateBR(paid.paid_on)}` : "em aberto"}`}
+                sub={`fecha ${dateBR(inv.closing)} · vence ${dateBR(inv.due)} · ${inv.items} item(ns) · ${paid?.paid_on ? `paga em ${dateBR(paid.paid_on)}` : "em aberto"}`}
                 value={money(inv.total)}
               />
             );
           })}
           <p className="mt-3 text-xs text-muted-foreground">
-            Compras até o dia do fechamento entram na fatura que fecha naquele mês. O total é calculado a partir dos lançamentos no cartão.
+            Compras até o dia do fechamento entram na fatura que fecha naquele mês. O total soma os lançamentos e as parcelas ligadas ao cartão. São mostradas as faturas de 2 meses atrás a 5 à frente.
           </p>
         </Panel>
         <CrudSection<PaidInvoice>

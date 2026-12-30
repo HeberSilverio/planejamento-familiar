@@ -744,29 +744,58 @@ export function invoiceDueDate(month: string, closingDay: number, dueDay: number
   return ymd(due.year, due.month, dueDay);
 }
 
-/** Faturas de todos os cartões com dia de fechamento e vencimento. Cartão sem esses dias é ignorado. */
+/**
+ * Faturas de todos os cartões com dia de fechamento e vencimento. Cartão sem esses dias é ignorado.
+ * Soma as compras lançadas no cartão e as parcelas/assinaturas (compromissos) ligadas a ele.
+ * Nos compromissos, o 1º vencimento é o da fatura da primeira parcela; as seguintes vêm mês a mês.
+ * Assinaturas sem fim são geradas até `horizonMi` (padrão: 12 meses à frente).
+ */
 export function calculateCardInvoices(
   cards: { id: string; closing_day: number | null; due_day: number | null }[],
   transactions: Transaction[],
+  commitments: {
+    credit_card_id: string | null;
+    kind: string;
+    installment_amount: number | string;
+    installments_total: number | null;
+    first_due_date: string;
+  }[] = [],
+  horizonMi: number = currentMonthIndex() + 12,
 ): CardInvoice[] {
   const byCard = new Map<string, CardInvoice>();
   for (const card of cards) {
-    if (!card.closing_day || !card.due_day) continue;
-    for (const t of transactions) {
-      if (t.credit_card_id !== card.id || t.kind !== "expense") continue;
-      const month = invoiceMonthFor(t.date, card.closing_day);
+    const { closing_day: closingDay, due_day: dueDay } = card;
+    if (!closingDay || !dueDay) continue;
+    const add = (month: string, amount: number) => {
       const key = `${card.id}|${month}`;
+      const [year, m] = month.split("-").map(Number) as [number, number];
       const inv = byCard.get(key) ?? {
         creditCardId: card.id,
         month,
-        closing: ymd(...(month.split("-").map(Number) as [number, number]), card.closing_day),
-        due: invoiceDueDate(month, card.closing_day, card.due_day),
+        closing: ymd(year, m, closingDay),
+        due: invoiceDueDate(month, closingDay, dueDay),
         total: 0,
         items: 0,
       };
-      inv.total = round2(inv.total + Number(t.amount));
+      inv.total = round2(inv.total + amount);
       inv.items += 1;
       byCard.set(key, inv);
+    };
+
+    for (const t of transactions) {
+      if (t.credit_card_id !== card.id || t.kind !== "expense") continue;
+      add(invoiceMonthFor(t.date, closingDay), Number(t.amount));
+    }
+
+    // Vencimento depois do fechamento: a fatura fecha no mês do vencimento; senão, no mês anterior.
+    const shift = dueDay > closingDay ? 0 : -1;
+    for (const c of commitments) {
+      if (c.credit_card_id !== card.id) continue;
+      const first = monthIndexOf(c.first_due_date);
+      const count = c.kind === "installment" && c.installments_total != null
+        ? c.installments_total
+        : Math.max(0, horizonMi - first + 1);
+      for (let k = 0; k < count; k++) add(monthKey(first + k + shift), Number(c.installment_amount));
     }
   }
   return [...byCard.values()].sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : a.creditCardId.localeCompare(b.creditCardId)));

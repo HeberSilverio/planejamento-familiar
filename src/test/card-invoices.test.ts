@@ -5,6 +5,7 @@ import {
   invoiceDueDate,
   invoiceMonthFor,
   invoicePaymentsForBalance,
+  monthIndexOf,
 } from "@/lib/finance/engine";
 import type { Transaction } from "@/lib/finance/types";
 
@@ -59,5 +60,41 @@ describe("fatura do cartão", () => {
     expect(antes.get("conta")).toBe(1000);
     const depois = calculateAccountBalances(accounts, txs, "2026-12-31", pagamentos);
     expect(depois.get("conta")).toBe(600);
+  });
+
+  const parcela = (p: Record<string, unknown> = {}) => ({
+    credit_card_id: "c1", kind: "installment", installment_amount: 100, installments_total: 3, first_due_date: "2026-11-15", ...p,
+  });
+
+  it("parcelas entram uma por fatura, a partir do 1º vencimento, somadas às compras", () => {
+    const cards = [{ id: "c1", closing_day: 5, due_day: 15 }];
+    const inv = calculateCardInvoices(cards, [tx({ credit_card_id: "c1", amount: 40, date: "2026-12-01" })], [parcela()]);
+    expect(inv.map((i) => [i.month, i.total, i.items])).toEqual([
+      ["2026-11", 100, 1],
+      ["2026-12", 140, 2],
+      ["2027-01", 100, 1],
+    ]);
+  });
+
+  it("com vencimento antes do fechamento, a parcela cai na fatura que fechou no mês anterior", () => {
+    const cards = [{ id: "c1", closing_day: 25, due_day: 5 }];
+    const inv = calculateCardInvoices(cards, [], [parcela({ installments_total: 2, first_due_date: "2027-01-05" })]);
+    expect(inv.map((i) => [i.month, i.due])).toEqual([
+      ["2026-12", "2027-01-05"],
+      ["2027-01", "2027-02-05"],
+    ]);
+  });
+
+  it("assinatura sem fim vai até o horizonte; compromisso sem cartão fica fora", () => {
+    const cards = [{ id: "c1", closing_day: 5, due_day: 15 }];
+    const horizon = monthIndexOf("2027-02-01");
+    const inv = calculateCardInvoices(
+      cards,
+      [],
+      [parcela({ kind: "recurring", installments_total: null }), parcela({ credit_card_id: null })],
+      horizon,
+    );
+    expect(inv.map((i) => i.month)).toEqual(["2026-11", "2026-12", "2027-01", "2027-02"]);
+    expect(inv.every((i) => i.total === 100)).toBe(true);
   });
 });
