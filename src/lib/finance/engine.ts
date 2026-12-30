@@ -202,6 +202,29 @@ export function calculateFutureCommitments(data: FinanceData, mi: number): Month
   return items;
 }
 
+/**
+ * Item pago no cartão segue a fatura: vence no vencimento dela e só fica pago quando ela é paga.
+ * O gasto continua no mês da compra (ou da parcela). Cartão sem fechamento e vencimento não muda nada.
+ */
+function applyCardStatus(data: FinanceData, mi: number, items: MonthItem[]) {
+  for (const it of items) {
+    if (!it.cardId || it.group === "income" || !it.payType) continue;
+    const card = data.cards?.find((c) => c.id === it.cardId);
+    if (!card?.closing_day || !card.due_day) continue;
+    const month = it.source === "transaction"
+      ? invoiceMonthFor(it.dueDate!, card.closing_day)
+      // Parcela/assinatura: a fatura vence no próprio mês da ocorrência.
+      : monthKey(mi + (card.due_day > card.closing_day ? 0 : -1));
+    const paidOn = data.cardPayments?.find(
+      (p) => p.credit_card_id === card.id && p.reference_month === month && p.paid_on,
+    )?.paid_on;
+    it.dueDate = invoiceDueDate(month, card.closing_day, card.due_day);
+    it.paid = !!paidOn;
+    it.paidAt = paidOn ?? undefined;
+    it.payType = "invoice";
+  }
+}
+
 /** Balanço completo de um mês. Não depende de saldo bancário. */
 export function calculateMonthlyBalance(
   data: FinanceData,
@@ -278,6 +301,7 @@ export function calculateMonthlyBalance(
     });
   }
 
+  applyCardStatus(data, mi, items);
   items.push(...simItemsForMonth(sim, mi, baseMi));
 
   const sum = (f: (i: MonthItem) => boolean) => round2(items.filter(f).reduce((s, i) => s + i.amount, 0));
@@ -572,10 +596,12 @@ export function projectCashFlow(
     let outflow = b.items.filter((i) => i.group !== "income" && !i.payType).reduce((s, i) => s + i.amount, 0);
     let settledFromPrevious = 0;
     for (const p of payables) {
+      // Mês em que se espera pagar: o do vencimento (no cartão, o da fatura).
+      const dueMi = p.dueDate ? monthIndexOf(p.dueDate) : p.origin;
       if (p.eff === mi) {
         outflow += p.amount;
-        if (p.origin < mi) settledFromPrevious += p.amount;
-      } else if (p.eff === null && p.origin === mi) {
+        if (dueMi < mi) settledFromPrevious += p.amount;
+      } else if (p.eff === null && dueMi === mi) {
         // Não paga: futuro assume pagamento em dia; no mês atual só o que ainda não venceu.
         if (mi > curMi || (mi === curMi && (p.dueDate ?? "") >= today)) outflow += p.amount;
       }

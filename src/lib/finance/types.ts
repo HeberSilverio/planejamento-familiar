@@ -40,6 +40,9 @@ export interface FinanceData {
   transactions: Transaction[];
   settings: Settings | null;
   payments?: ObligationPayment[] | undefined;
+  /** Cartões e pagamentos de fatura: definem o status dos itens pagos no cartão. */
+  cards?: CreditCard[] | undefined;
+  cardPayments?: { credit_card_id: string; reference_month: string; paid_on: string | null }[] | undefined;
 }
 
 export type HealthStatus = "positivo" | "atencao" | "negativo";
@@ -58,8 +61,8 @@ export interface MonthItem {
   paid?: boolean | undefined;
   /** Data efetiva do pagamento (YYYY-MM-DD, São Paulo): mês em que sai do caixa. */
   paidAt?: string | undefined;
-  /** Como liquidar: transação avulsa ou ocorrência mensal de recorrente/compromisso/dívida. */
-  payType?: "transaction" | "recurring" | "commitment" | "debt" | undefined;
+  /** Como liquidar: transação avulsa, ocorrência mensal de recorrente/compromisso/dívida, ou pela fatura do cartão. */
+  payType?: "transaction" | "recurring" | "commitment" | "debt" | "invoice" | undefined;
   monthKey?: string | undefined;
   recurring?: boolean | undefined;
   countsTowardGoal?: boolean | undefined;

@@ -8,6 +8,7 @@ import {
   calculateAccountBalances,
   calculateCardInvoices,
   invoicePaymentsForBalance,
+  invoiceMonthFor,
   currentMonthIndex,
   monthKey,
 } from "@/lib/finance/engine";
@@ -65,6 +66,13 @@ function Page() {
   const paidInvoices = useTable<PaidInvoice>("card_invoices").data ?? [];
   const cardCommitments = useTable<Commitment>("commitments").data ?? [];
   const invoices = calculateCardInvoices(creditCards, transactions, cardCommitments);
+  const expenseStatus = (t: Row) => {
+    const card = creditCards.find((c) => c.id === t.credit_card_id);
+    if (!card?.closing_day || !card.due_day) return t["paid"] ? "✓ paga" : "pendente";
+    const month = invoiceMonthFor(t.date, card.closing_day);
+    const paid = paidInvoices.some((p) => p.credit_card_id === card.id && p.reference_month === month && p.paid_on);
+    return paid ? "✓ paga na fatura" : `na fatura ${month}`;
+  };
   // A tela mostra de 2 meses atrás a 5 à frente, mais as faturas antigas ainda em aberto.
   const curMi = currentMonthIndex();
   const visibleInvoices = invoices.filter((inv) => {
@@ -153,7 +161,7 @@ function Page() {
             { name: "amount", label: "Valor (R$)", type: "number", required: true, min: 0 },
             { name: "kind", label: "Tipo", type: "select", options: kindOpts, default: "expense", required: true },
             { name: "date", label: "Data / vencimento", type: "date", required: true, default: today() },
-            { name: "paid", label: "Paga", type: "bool", default: false, hint: "Marque se já foi paga. Contas futuras ficam pendentes." },
+            { name: "paid", label: "Paga", type: "bool", default: false, hint: "Marque se já foi paga. No cartão não precisa: fica paga quando a fatura for paga." },
             { name: "payment_method", label: "Forma de pagamento", type: "select", options: ["Pix", "Débito", "Crédito", "Dinheiro", "Boleto"].map((v) => ({ value: v, label: v })) },
             { name: "category_id", label: "Categoria", type: "select", options: catOpts },
             { name: "member_id", label: "Membro", type: "select", options: memberOpts },
@@ -163,7 +171,7 @@ function Page() {
           render={(t) => (
             <Line
               title={t.description}
-              sub={`${dateBR(t.date)} · ${name(categories, t.category_id) ?? "Sem categoria"}${t.member_id ? ` · ${name(members, t.member_id)}` : ""}${t.kind === "expense" ? (t["paid"] ? " · ✓ paga" : " · pendente") : ""}`}
+              sub={`${dateBR(t.date)} · ${name(categories, t.category_id) ?? "Sem categoria"}${t.member_id ? ` · ${name(members, t.member_id)}` : ""}${t.kind === "expense" ? ` · ${expenseStatus(t)}` : ""}`}
               value={money(t.amount)}
               tone={t.kind === "income" ? "income" : undefined}
             />

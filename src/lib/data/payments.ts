@@ -9,6 +9,7 @@ export function useTogglePaid() {
   return useMutation({
     mutationFn: async ({ item, paid, paidOn }: { item: MonthItem; paid: boolean; paidOn?: string }) => {
       if (!item.payType || !item.refId) throw new Error("Item sem vínculo de pagamento");
+      if (item.payType === "invoice") throw new Error("Item de cartão é pago junto com a fatura, no Financeiro");
       // Data efetiva do pagamento: define em qual mês o dinheiro sai do caixa.
       const paidAt = paid && paidOn ? `${paidOn}T12:00:00-03:00` : undefined;
       if (item.payType === "transaction") {

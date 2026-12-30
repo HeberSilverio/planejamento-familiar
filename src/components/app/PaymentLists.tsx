@@ -13,6 +13,11 @@ import { cn } from "@/lib/utils";
 function PayButton({ item, paidOn }: { item: MonthItem; paidOn?: string }) {
   const toggle = useTogglePaid();
   if (!item.payType) return null;
+  if (item.payType === "invoice") {
+    return item.paid ? null : (
+      <Button size="sm" variant="ghost" asChild><Link to="/financeiro">Pagar fatura</Link></Button>
+    );
+  }
   return item.paid ? (
     <Button size="sm" variant="ghost" disabled={toggle.isPending} onClick={() => toggle.mutate({ item, paid: false })}>
       <RotateCcw className="size-3.5" /> Reabrir
@@ -60,7 +65,7 @@ export function DueLists({ overdue, soon }: { overdue: DueItem[]; soon: DueItem[
         </p>
       </div>
       <span className="font-display font-extrabold">{money(i.amount)}</span>
-      {late ? <LatePay item={i} /> : <PayButton item={i} />}
+      {late && i.payType !== "invoice" ? <LatePay item={i} /> : <PayButton item={i} />}
       <DetailsLink item={i} />
     </li>
   );
@@ -93,7 +98,7 @@ export function MonthDetail({ month }: { month: MonthResult }) {
       if (i.paid) t.push({ text: "paga", cls: "bg-primary/15 text-primary" });
       else if (i.dueDate && i.dueDate < today) t.push({ text: "vencida", cls: "bg-destructive/15 text-destructive" });
       else if (i.dueDate && i.dueDate <= soonLimit) t.push({ text: "vence em breve", cls: "bg-warn/15 text-warn" });
-      else t.push({ text: "em aberto", cls: "bg-muted text-muted-foreground" });
+      else t.push({ text: i.payType === "invoice" ? "na fatura" : "em aberto", cls: "bg-muted text-muted-foreground" });
     }
     if (i.recurring) t.push({ text: "recorrente", cls: "bg-muted text-muted-foreground" });
     if (i.isLast) t.push({ text: "última parcela", cls: "bg-primary/15 text-primary" });

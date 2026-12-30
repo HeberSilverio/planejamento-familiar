@@ -32,6 +32,9 @@ Valide sempre com build, testes e a tela real, e diga o que não foi testado.
 - **Status de pagamento por ocorrência:** despesa avulsa usa `transactions.paid`. Ocorrência mensal de recorrente,
   compromisso ou dívida é paga quando existe linha em `obligation_payments` (`source_type`, `source_id`, `month_key`).
   Motivo: pagar um mês nunca marca outro, e nenhuma linha precisa ser gerada antes.
+- **Cartão:** item com cartão (lançamento, parcela ou assinatura) não é marcado à mão. Vence no vencimento da fatura
+  e fica pago quando a fatura é paga (`card_invoices`). O gasto conta no mês da compra; o caixa sai no mês do
+  vencimento ou do pagamento. Cartão sem fechamento e vencimento segue a regra de despesa avulsa.
 - **Matemática centralizada:** renda, saldo, vencimentos e totais ficam em `src/lib/finance/engine.ts`, com testes em
   `src/test/`. As telas não calculam totais. Motivo: Dashboard, Família e Planejamento precisam sempre bater.
 - **Caixa e competência separados:** `projectCashFlow` (caixa) é diferente de `calculateMonthlyBalance` (competência).
