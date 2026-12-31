@@ -164,9 +164,28 @@ export function parseInvoicePdf(rows: Cell[][], today: string): InvoiceFile {
 
 export const invoiceSum = (lines: InvoiceLine[]) => cents(-lines.filter((l) => !(l.amount > 0 && PAYMENT.test(normalize(l.description)))).reduce((s, l) => s + l.amount, 0));
 
+/**
+ * Fatura com compras e nada a pagar: o banco zera o total quando ela é quitada antes do vencimento.
+ * Devolve a data do pagamento, se ele estiver no arquivo.
+ */
+export function settledInvoice(f: InvoiceFile): { on?: string | undefined } | null {
+  const sum = invoiceSum(f.lines);
+  if (f.total == null || f.total >= 0.01 || sum <= 0) return null;
+  const payments = f.lines.filter((l) => l.amount > 0 && PAYMENT.test(normalize(l.description)));
+  return { on: payments.find((l) => Math.abs(l.amount - sum) < 0.01)?.date };
+}
+
+/** Cartão cujo nome traz o final impresso na fatura. Dois do mesmo banco só se distinguem assim. */
+export function cardOfInvoice<T extends { name: string }>(f: InvoiceFile, cards: T[]): T | undefined {
+  const found = f.last4 ? cards.filter((c) => new RegExp(`\\b${f.last4}\\b`).test(c.name)) : [];
+  return found.length === 1 ? found[0] : undefined;
+}
+export const suggestedCardName = (f: InvoiceFile) => (f.bank || f.last4 ? ["Cartão", f.bank, f.last4 && `final ${f.last4}`].filter(Boolean).join(" ") : "");
+
 /** As compras precisam somar um dos totais impressos na fatura. */
 export function checkInvoice(f: InvoiceFile): { status: "ok" | "none" } | { status: "mismatch"; difference: number } {
-  const printed = f.total != null ? [f.total, ...f.totals] : f.totals;
+  // O total zerado da fatura quitada não serve para conferir as compras.
+  const printed = (f.total != null ? [f.total, ...f.totals] : f.totals).filter((t) => !settledInvoice(f) || t >= 0.01);
   if (!printed.length) return { status: "none" };
   const sum = invoiceSum(f.lines);
   return printed.some((t) => Math.abs(t - sum) < 0.01) ? { status: "ok" } : { status: "mismatch", difference: cents(printed[0]! - sum) };

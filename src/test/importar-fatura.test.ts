@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { classifyInvoice, invoiceMonthOf, merchantKey, toPayload, type InvoiceContext } from "@/lib/statement/classify";
-import { checkInvoice, invoiceFromList, invoiceSum, parseInstallment, parseInvoicePdf } from "@/lib/statement/invoice";
+import { cardOfInvoice, settledInvoice, suggestedCardName, checkInvoice, invoiceFromList, invoiceSum, parseInstallment, parseInvoicePdf } from "@/lib/statement/invoice";
 import { parseCsv, parseOfx, type Cell } from "@/lib/statement/parse";
 import { calculateCardInvoices, calculateFutureCommitments, calculateMonthlyBalance, monthIndexOf } from "@/lib/finance/engine";
 
@@ -51,6 +51,24 @@ describe("leitura da fatura", () => {
     const csv = invoiceFromList(parseCsv("date,title,amount\n2026-12-10,Mercado Sol,100.50\n2026-12-11,Loja - Parcela 2/3,70.00\n2026-12-12,Pagamento recebido,-500.00", TODAY));
     const ofx = invoiceFromList(parseOfx("<OFX><STMTTRN><DTPOSTED>20261210<TRNAMT>-100.50<MEMO>Mercado Sol</STMTTRN><STMTTRN><DTPOSTED>20261211<TRNAMT>-70.00<MEMO>Loja 2/3</STMTTRN><STMTTRN><DTPOSTED>20261212<TRNAMT>500.00<MEMO>Pagamento recebido</STMTTRN>"));
     for (const f of [csv, ofx]) { expect(f.lines.map((l) => l.amount)).toEqual([-100.5, -70, 500]); expect(f.lines[1]!.installment).toEqual({ number: 2, total: 3 }); expect(invoiceSum(f.lines)).toBe(170.5); }
+  });
+
+  it("fatura paga antes do vencimento, com total zerado, é aceita como quitada", () => {
+    const paid = (total: number, extra: Cell[][] = []) => parseInvoicePdf([row(["Total desta fatura", 20], ["Vencimento", 160]), row([`R$ ${total ? "90,00" : "0,00"}`, 20], ["05/01/2027", 160]), ...extra,
+      row(["12/12", 20], ["PADARIA SOL", 80], ["90,00", 400]), row(["26/12", 20], ["PAGAMENTO EFETUADO", 80], ["- 90,00", 400])], TODAY);
+    expect(settledInvoice(paid(0))).toEqual({ on: "2026-12-26" });
+    expect(checkInvoice(paid(0))).toEqual({ status: "none" });
+    expect(checkInvoice(paid(0, [row(["Total de lançamentos", 20], ["90,00", 200])]))).toEqual({ status: "ok" });
+    expect(checkInvoice(paid(0, [row(["Total de lançamentos", 20], ["95,00", 200])]))).toEqual({ status: "mismatch", difference: 5 });
+    expect(settledInvoice(paid(90))).toBeNull();
+    expect(settledInvoice({ lines: [], totals: [], total: 0 })).toBeNull();
+  });
+
+  it("reconhece o cartão só pelo final, nunca pelo banco", () => {
+    const f = { lines: [], totals: [], bank: "Itaú", last4: "1234" };
+    expect(suggestedCardName(f)).toBe("Cartão Itaú final 1234");
+    expect(cardOfInvoice(f, [{ name: "Cartão Itaú" }, { name: "Itaú 5678" }])).toBeUndefined();
+    expect(cardOfInvoice(f, [{ name: "Cartão Itaú" }, { name: "Cartão Itaú final 1234" }])?.name).toBe("Cartão Itaú final 1234");
   });
 
   it("parcela só quando faz sentido", () => {

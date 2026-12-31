@@ -348,7 +348,7 @@ export function classifyInvoice(lines: InvoiceLine[], ctx: InvoiceContext): { ro
     const debit = line.amount < 0;
     const base = { key: `${index}`, line, position: 1, title: prettyTitle(line.description), merchantKey: key, installment: line.installment };
     const skip = (message: string) => void rows.push({ ...base, group: "skip", choice: null, fallback: { do: "income" }, message });
-    if (!debit && PAYMENT.test(normalize(line.description))) return skip("Pagamento da fatura anterior. Não é compra: ele aparece no extrato da conta.");
+    if (!debit && PAYMENT.test(normalize(line.description))) return skip("Pagamento de fatura. Não é compra: ele aparece no extrato da conta.");
     if (cancelled.has(line)) return skip("Compra e estorno do mesmo valor se anulam.");
 
     const k = slot(line);

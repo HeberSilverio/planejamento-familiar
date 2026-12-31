@@ -43,7 +43,7 @@ function Page() {
   const stored = useTable<StoredLine>("statement_lines", "date");
   const [review, setReview] = useState<Review | null>(null);
   const [done, setDone] = useState<Done | null>(null);
-  const [invoice, setInvoice] = useState<{ file: InvoiceFile; card: CreditCard | null } | null>(null);
+  const [invoice, setInvoice] = useState<InvoiceFile | null>(null);
   const [invoiceDone, setInvoiceDone] = useState<InvoiceDone | null>(null);
   const imports = useTable<StatementImport>("statement_imports");
   const cards = data.cards ?? [];
@@ -67,12 +67,12 @@ function Page() {
       {loading ? <p className="text-muted-foreground">Carregando…</p>
         : invoiceDone ? <InvoiceFinished done={{ ...invoiceDone, card: invoiceDone.card || (imports.data?.find((i) => i.id === invoiceDone.id)?.credit_card_id ?? "") }}
             undo={<UndoButton id={invoiceDone.id} label="Desfazer esta importação" onUndone={() => { setInvoiceDone(null); setInvoice(null); }} />} />
-        : invoice ? <InvoiceReview file={invoice.file} card={invoice.card} cards={cards} categories={categories.data ?? []} data={data} stored={stored.data ?? []}
+        : invoice ? <InvoiceReview file={invoice} cards={cards} categories={categories.data ?? []} data={data} stored={stored.data ?? []}
             onBack={() => setInvoice(null)} onDone={setInvoiceDone} />
         : done ? <Finished done={done} onUndone={() => { setDone(null); setReview(null); }} />
         : review ? <ReviewList review={review} accounts={accounts} data={data}
             onBack={() => setReview(null)} onDone={setDone} />
-        : <Upload accounts={accounts} cards={cards} onRead={start} onInvoice={(card, file) => setInvoice({ card, file })} />}
+        : <Upload accounts={accounts} cards={cards} onRead={start} onInvoice={setInvoice} />}
     </>
   );
 }
@@ -82,11 +82,9 @@ function Page() {
 const KINDS = [{ value: "extrato", label: "Extrato da conta" }, { value: "fatura", label: "Fatura do cartão" }];
 
 function Upload({ accounts, cards, onRead, onInvoice }: {
-  accounts: Account[]; cards: CreditCard[]; onRead: (a: Account, s: Statement) => void; onInvoice: (c: CreditCard | null, f: InvoiceFile) => void;
+  accounts: Account[]; cards: CreditCard[]; onRead: (a: Account, s: Statement) => void; onInvoice: (f: InvoiceFile) => void;
 }) {
   const [isInvoice, setIsInvoice] = useState(Route.useSearch().tipo === "fatura");
-  const [chosenCard, setChosenCard] = useState<string | null>(null);
-  const card = cards.find((c) => c.id === (chosenCard ?? cards[0]?.id)) ?? null;
   const [chosen, setChosen] = useState("");
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
@@ -100,7 +98,7 @@ function Upload({ accounts, cards, onRead, onInvoice }: {
     setBusy(true);
     setError("");
     try {
-      if (isInvoice) onInvoice(card, await readInvoice(file, todaySaoPaulo(), secret));
+      if (isInvoice) onInvoice(await readInvoice(file, todaySaoPaulo(), secret));
       else onRead(account!, await readStatement(file, todaySaoPaulo(), secret));
     } catch (e) {
       setLocked(e instanceof PasswordNeeded ? file : null);
@@ -115,10 +113,7 @@ function Upload({ accounts, cards, onRead, onInvoice }: {
       <p className="max-w-[56ch] text-muted-foreground">Envie o arquivo do banco. O Discovery separa os gastos e o que você já tinha cadastrado, e você confere tudo antes de gravar.</p>
       <div className="mt-8 space-y-2.5"><Label>O que você vai importar</Label>
         <Chips label="O que importar" options={KINDS} value={isInvoice ? "fatura" : "extrato"} onChange={(v) => { setError(""); setLocked(null); setIsInvoice(v === "fatura"); }} /></div>
-      {isInvoice ? (
-        <div className="mt-6 space-y-2.5"><Label>De qual cartão</Label>
-          <Chips label="Cartão" options={[...cards.map((c) => ({ value: c.id, label: c.name })), { value: "", label: "Cartão novo, criar pela fatura" }]} value={card?.id ?? ""} onChange={setChosenCard} /></div>
-      ) : (
+      {!isInvoice && (
         <div className="mt-6 space-y-2.5"><Label>De qual conta</Label>
           <Chips label="Conta" options={accounts.map((a) => ({ value: a.id, label: a.name }))} value={account?.id ?? ""} onChange={setChosen} />
           <Link className="text-sm text-primary" to="/financeiro" search={{ aba: "contas" }}>{account ? "Cadastrar outra conta" : "Cadastre primeiro a conta do extrato"}</Link></div>
@@ -149,7 +144,9 @@ function Upload({ accounts, cards, onRead, onInvoice }: {
 }
 
 function History({ accounts, cards }: { accounts: Account[]; cards: CreditCard[] }) {
-  const imports = [...(useTable<StatementImport>("statement_imports").data ?? [])].reverse().slice(0, 5);
+  const imports = [...(useTable<StatementImport>("statement_imports").data ?? [])].reverse().slice(0, 8);
+  const slot = (i: StatementImport) => `${i.credit_card_id}|${i.invoice_month}`;
+  const twice = (i: StatementImport) => !!i.credit_card_id && imports.filter((x) => slot(x) === slot(i)).length > 1;
   if (!imports.length) return null;
   return (
     <section className="mt-12">
@@ -159,7 +156,8 @@ function History({ accounts, cards }: { accounts: Account[]; cards: CreditCard[]
           <span className="grow">{i.credit_card_id
             ? <>Fatura {cards.find((c) => c.id === i.credit_card_id)?.name ?? "do cartão"}, {monthLabel(monthIndexOf(`${i.invoice_month}-01`), true)}</>
             : <>{accounts.find((a) => a.id === i.account_id)?.name ?? "Conta arquivada"}, {short(i.period_start)} a {dateBR(i.period_end)}</>}
-            <small>{i.credit_card_id ? plural(i.lines_count, "compra", "compras") : plural(i.lines_count, "movimento", "movimentos")}</small></span>
+            <small>{i.credit_card_id ? plural(i.lines_count, "compra", "compras") : plural(i.lines_count, "movimento", "movimentos")}, importada em {new Date(i.created_at).toLocaleDateString("pt-BR")}
+              {twice(i) && <span className="block text-warn">! Há duas importações neste cartão no mesmo mês. Se uma é de outro cartão, desfaça e importe de novo.</span>}</small></span>
           <UndoButton id={i.id} label="Desfazer" />
         </li>
       ))}</ul>

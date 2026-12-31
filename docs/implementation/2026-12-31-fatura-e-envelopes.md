@@ -39,3 +39,10 @@ Em 31/12/2026: envelopes faltam no guia inicial; categorias essenciais precisam 
 ## Não verificado
 - PDF real de fatura do Itaú. O teste usou um arquivo fictício com o mesmo formato de duas colunas.
 - Migração 17 no Supabase do projeto.
+
+## Correção após o primeiro uso (31/12/2026)
+- Relato: duas faturas importadas, só um cartão na lista. Causa provável, sem acesso aos dados: a tela de envio já marcava o
+  primeiro cartão, e a segunda fatura entrou nele. Agora a escolha é feita na conferência, sem cartão marcado. O nome sugerido
+  leva o final do cartão, e as importações anteriores avisam quando há duas no mesmo cartão e mês.
+- Relato: fatura paga antes do vencimento, com total zerado, era tratada como leitura errada. Agora é aceita, usa a soma das
+  compras e já vem como paga, com o dia do pagamento. A pessoa pode mudar.
