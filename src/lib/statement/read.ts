@@ -23,7 +23,9 @@ const flat = (rows: Cell[][]) => normalize(rows.map((r) => r.map((c) => c.text).
 export async function readStatement(file: File, today: string, password?: string): Promise<Statement> {
   const content = await open(file, password);
   if ("rows" in content && /TOTAL (DESTA|DA|DA SUA) FATURA|PAGAMENTO MINIMO/.test(flat(content.rows))) throw new StatementError(`“${file.name}” parece ser uma fatura. Escolha “Fatura do cartão” acima e envie de novo.`);
+  if ("text" in content && /source amount/i.test(content.text.slice(0, 2000))) throw new StatementError(`“${file.name}” é o histórico de transações da Wise. Baixe o extrato do saldo em reais, em CSV, e envie de novo.`);
   const statement = "rows" in content ? parsePdfRows(content.rows, today) : parseText(content.text, today);
+  if (!statement.lines.length && statement.foreign) throw new StatementError(`“${file.name}” está em ${statement.foreign.join(", ")}. O Discovery trabalha só com reais: baixe o extrato do saldo em BRL.`);
   if (!statement.lines.length) throw new StatementError(`Não encontrei lançamentos em “${file.name}”. Confira se é o extrato da conta, baixado do app ou do site do banco.`);
   return statement;
 }

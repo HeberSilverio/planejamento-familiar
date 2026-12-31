@@ -126,6 +126,22 @@ describe("separação do extrato", () => {
     expect(rows[0]!.question!.options[0]!.choice).toEqual({ do: "linked", income: "sal" });
   });
 
+  it("extrato da Wise em CSV: só reais, com o saldo de cada linha conferido", () => {
+    const csv = (tail: string) => parseCsv(`"TransferWise ID",Date,Amount,Currency,Description,"Payment Reference","Running Balance"
+T3,12-12-2026,-108.00,BRL,"Sent money to SANEAMENTO CIDADE with reference 123",,392.00
+T2,11-12-2026,-500.00,BRL,"Sent money to Carla Mendes Rocha",,500.00
+${tail}`, TODAY);
+    const t = csv("T1,11-12-2026,1000.00,BRL,\"Received money from ACME LTDA\",,1000.00\nU1,10-12-2026,50.00,USD,\"Received money from ACME INC\",,50.00");
+    expect(t).toMatchObject({ opening: 0, foreign: ["USD"], balances: [{ date: "2026-12-11", balance: 500 }, { date: "2026-12-12", balance: 392 }] });
+    expect(t.lines.map((x) => x.amount)).toEqual([-108, -500, 1000]);
+    expect(checkStatement(t)).toEqual({ status: "ok" });
+    expect(prettyTitle(t.lines[0]!.description)).toBe("Saneamento Cidade");
+    const { rows } = run(t.lines as any, { holder: "Carla Mendes", data: { recurring: [{ id: "agua", name: "Água", amount: 100, kind: "expense", day_of_month: 8, start_date: "2026-01-01", end_date: null }] } });
+    expect(rows[0]).toMatchObject({ group: "known", choice: { do: "payment", id: "agua" } });
+    expect(rows[1]).toMatchObject({ group: "ask", choice: null });
+    expect(rows[1]!.question!.options.map((o) => o.choice)).toEqual([{ do: "account", id: "poup" }, { do: "linked", income: null }]);
+  });
+
   it("Pix do próprio titular pergunta de onde veio e não soma sozinho", () => {
     const { rows } = run([l("12-10", "PIX RECEBIDO CARLA MENDES ROCHA", 500), l("12-11", "PIX RECEBIDO CARLA SOUZA", 50)], { holder: "Carla Mendes" });
     expect(rows.map((r) => [r.group, r.choice])).toEqual([["ask", null], ["in", { do: "income" }]]);

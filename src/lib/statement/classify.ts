@@ -63,12 +63,12 @@ const same = (a: number, b: number) => Math.abs(a - b) < 0.005;
 const br = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
 /** Prefixos que o banco põe antes do nome de quem recebeu. */
-const PREFIX = /^(RSCSS|RSCCS|RSHOP|REDSHOP|PIX QRS|PIX QR CODE|PIX TRANSF(ERENCIA)?|PIX ENVIADO|PIX RECEBIDO|PIX|COMPRA (NO )?(CARTAO|DEBITO)|COMPRA|DEB(ITO)? AUT(OMATICO)?|SISPAG|DA|TED|DOC|TRANSF(ERENCIA)?|PAG(TO|AMENTO)?( DE)?( BOLETO| TITULO| CONTA)?|BOLETO|INT|TBI)\b[\s.\-:]*/;
+const PREFIX = /^(RSCSS|RSCCS|RSHOP|REDSHOP|PIX QRS|PIX QR CODE|PIX TRANSF(ERENCIA)?|PIX ENVIADO|PIX RECEBIDO|PIX|COMPRA (NO )?(CARTAO|DEBITO)|COMPRA|DEB(ITO)? AUT(OMATICO)?|SISPAG|DA|TED|DOC|TRANSF(ERENCIA)?|PAG(TO|AMENTO)?( DE)?( BOLETO| TITULO| CONTA)?|BOLETO|INT|TBI|SENT MONEY TO|RECEIVED MONEY FROM|CARD TRANSACTION OF [\d.,]+ [A-Z]{3} ISSUED BY)\b[\s.\-:]*/;
 /** Intermediários que aparecem antes do nome da loja no cartão. */
 const GATEWAY = /^(MP|PAG|PG|EC|DL|ZP|TON|STONE|SUMUP|PAYPAL|PAGSEGURO|MERCADOPAGO) ?\*\s*/;
 
 export function merchantKey(description: string): string {
-  let s = normalize(description).replace(/\b\d{2}\/\d{2}(\/\d{2,4})?\b/g, " ");
+  let s = normalize(description).replace(/\b\d{2}\/\d{2}(\/\d{2,4})?\b/g, " ").replace(/ WITH REFERENCE\b.*$/, "");
   for (let i = 0; i < 2; i++) s = s.replace(PREFIX, "").replace(GATEWAY, "");
   s = s.replace(/[^A-Z ]+/g, " ").replace(/\s+/g, " ").trim();
   return s || normalize(description);
@@ -176,7 +176,7 @@ export function classifyStatement(lines: StatementLine[], ctx: ClassifyContext):
     s.income_id && `i:${s.income_id}:${s.date.slice(0, 7)}`,
   ].filter((x): x is string => !!x)));
   const mine = normalize(ctx.holder ?? "").split(/[^A-Z]+/).filter((w) => w.length > 2);
-  const ownPix = (d: string) => mine.length > 1 && /^(PIX|TED|DOC|TRANSF|TBI)/.test(d) && mine.slice(0, 2).every((w) => d.split(/[^A-Z]+/).includes(w));
+  const ownPix = (d: string) => mine.length > 1 && /^(PIX|TED|DOC|TRANSF|TBI|SENT MONEY|RECEIVED MONEY)/.test(d) && mine.slice(0, 2).every((w) => d.split(/[^A-Z]+/).includes(w));
   const claim = (k: string) => { used.add(k); return true; };
 
   const guess = (description: string, key: string) => guessCategory(description, key, cats, learned);
@@ -305,7 +305,11 @@ export function classifyStatement(lines: StatementLine[], ctx: ClassifyContext):
 
     // Dinheiro para uma pessoa ou outra conta: o texto do banco não diz o que foi.
     const toAccount = others.map((a) => ({ label: `Foi para ${a.name}`, choice: { do: "account", id: a.id } as Choice }));
-    if (!learned.has(key) && !category && /^(TED|DOC|TRANSF|TBI|PIX TRANSF|PIX ENVIADO)/.test(d)) {
+    if (ownPix(d)) {
+      rows.push({ ...row, group: "ask", choice: null, question: { text: "Você mandou para você mesmo. Para onde?", options: [...toAccount, { label: "Para outra conta minha, fora do Discovery", choice: NOT_INCOME }] } });
+      return;
+    }
+    if (!learned.has(key) && !category && /^(TED|DOC|TRANSF|TBI|PIX TRANSF|PIX ENVIADO|SENT MONEY)/.test(d)) {
       rows.push({ ...row, group: "ask", choice: null, question: { text: "O que foi isso?", category: true, suggest, options: toAccount } });
       return;
     }

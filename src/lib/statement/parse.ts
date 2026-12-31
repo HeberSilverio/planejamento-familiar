@@ -13,6 +13,8 @@ export interface Statement {
   balances: Checkpoint[];
   /** Saldo antes do primeiro movimento. */
   opening?: number | undefined;
+  /** Moedas que o arquivo traz além do real. Essas linhas ficam de fora. */
+  foreign?: string[] | undefined;
 }
 /** Pedaço de texto do PDF, com a posição horizontal. */
 export interface Cell { text: string; x: number; right: number }
@@ -104,13 +106,17 @@ export function parseCsv(text: string, today: string): Statement {
   const headAt = rows.findIndex((r) => r.some((c) => /^DAT[AE]\b/.test(normalize(c))) && r.some((c) => /VALOR|AMOUNT|CREDITO|DEBITO|ENTRADA|SAIDA/.test(normalize(c))));
   const head = headAt >= 0 ? rows[headAt]!.map(normalize) : [];
   const col = (re: RegExp) => head.findIndex((h) => re.test(h));
-  const at = { date: col(/^DAT[AE]\b/), value: col(/^(?!.*US).*(VALOR|AMOUNT)/), credit: col(/CREDITO|ENTRADA/), debit: col(/DEBITO|SAIDA/), balance: col(/SALDO/), desc: col(/DESCRI|LANCAMENTO|HISTORICO|TITULO|TITLE|ESTABELEC|DETALHE/), parcel: col(/^PARCELA/) };
+  const at = { date: col(/^DAT[AE]\b/), value: col(/^(?!.*US).*(VALOR|AMOUNT)/), credit: col(/CREDITO|ENTRADA/), debit: col(/DEBITO|SAIDA/), balance: col(/SALDO/), desc: col(/DESCRI|LANCAMENTO|HISTORICO|TITULO|TITLE|ESTABELEC|DETALHE/), parcel: col(/^PARCELA/), currency: col(/^(CURRENCY|MOEDA)$/), running: col(/^RUNNING BALANCE$/) };
+  const running: (Checkpoint & { before: number })[] = [];
+  const foreign = new Set<string>();
   const lines: StatementLine[] = [];
   const balances: Checkpoint[] = [];
   for (const r of rows.slice(headAt + 1)) {
     const dateAt = at.date >= 0 ? at.date : r.findIndex((c) => parseDate(c, today));
     const date = parseDate(r[dateAt] ?? "", today);
     if (!date) continue;
+    const currency = normalize(r[at.currency] ?? "");
+    if (currency && currency !== "BRL" && currency !== "R$") { foreign.add(currency); continue; }
     const numeric = (c: string | undefined) => (c && /^[+\-−(]?\s*(R\$)?\s*[+\-−]?\d[\d.,]*\)?\s*[-DC]?$/i.test(c) ? parseAmount(c) : null);
     const debit = numeric(r[at.debit]);
     const amount = at.value >= 0 ? numeric(r[at.value])
@@ -124,9 +130,16 @@ export function parseCsv(text: string, today: string): Statement {
     } else if (amount) {
       const parcel = /\d+ ?(\/|de) ?\d+/i.exec(r[at.parcel] ?? "")?.[0];
       lines.push({ date, amount, description: `${description || "Sem descrição"}${parcel ? ` ${parcel}` : ""}` });
+      const after = numeric(r[at.running]);
+      if (after != null) running.push({ date, balance: after, before: cents(after - amount) });
     }
   }
-  return { lines, balances };
+  const others = foreign.size ? { foreign: [...foreign] } : {};
+  if (!running.length) return { lines, balances, ...others };
+  // Saldo depois de cada linha: vale o último de cada dia, na ordem em que aconteceram.
+  if (running[0]!.date > running.at(-1)!.date) running.reverse();
+  else if (running.length > 1 && running[0]!.date === running.at(-1)!.date && running[0]!.before === running[1]!.balance) running.reverse();
+  return { lines, opening: running[0]!.before, balances: [...new Map(running.map((m) => [m.date, m.balance]))].map(([date, balance]) => ({ date, balance })), ...others };
 }
 
 // ---------- PDF ----------
