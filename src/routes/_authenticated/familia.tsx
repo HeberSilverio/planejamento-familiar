@@ -1,14 +1,17 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { PageHeader, Panel, Stat } from "@/components/app/ui";
-import { CrudSection } from "@/components/app/CrudSection";
+import { CrudSection, type Field } from "@/components/app/CrudSection";
 import { FamilyAccess } from "@/components/app/FamilyAccess";
+import { MonthIncome } from "@/components/app/MonthIncome";
+import { useFinance } from "@/lib/data/useFinance";
 import { useTable } from "@/lib/data/tables";
 import { useOptions } from "@/lib/data/options";
 import { money, dateBR } from "@/lib/format";
-import { currentMonthIndex, incomeAmountInMonth, eligibleIncome, monthLabel } from "@/lib/finance/engine";
+import { currentMonthIndex, incomeAmountInMonth, eligibleIncome, monthIndexOf, monthKey, monthLabel } from "@/lib/finance/engine";
 import type { Income as IncomeRow } from "@/lib/finance/types";
 
 export const Route = createFileRoute("/_authenticated/familia")({
+  validateSearch: (s: Record<string, unknown>): { mes?: string } => (/^\d{4}-(0[1-9]|1[0-2])$/.test(String(s["mes"])) ? { mes: String(s["mes"]) } : {}),
   head: () => ({
     meta: [
       { title: "Família — Discovery" },
@@ -29,11 +32,25 @@ const FREQ: Record<string, string> = { monthly: "mensal", weekly: "semanal", biw
 function Page() {
   const { members, memberOpts, name } = useOptions();
   const incomes = useTable<Income>("income_sources").data ?? [];
-  // Mesma regra do Dashboard/Planejamento: vigência, frequência, ativo e orçamento.
   const mi = currentMonthIndex();
+  const { mes } = Route.useSearch();
+  const navigate = useNavigate();
+  const { data, isLoading } = useFinance();
   const total = eligibleIncome(incomes, mi);
   const next = eligibleIncome(incomes, mi + 1);
   const byMember = (id: string) => eligibleIncome(incomes.filter((i) => i.member_id === id), mi);
+
+  const incomeFields: Field[] = [
+    { name: "name", label: "Descrição (ex.: salário)", type: "text", required: true },
+    { name: "amount", label: "Valor por recebimento (R$)", type: "money", required: true, min: 0 },
+    { name: "frequency", label: "Frequência", type: "select", required: true, default: "monthly", options: Object.entries(FREQ).map(([value, label]) => ({ value, label })) },
+    { name: "pay_day", label: "Dia previsto de recebimento", type: "int", min: 1 },
+    { name: "member_id", label: "Membro", type: "select", options: memberOpts },
+    { name: "start_date", label: "Início", type: "date", required: true, default: new Date().toISOString().slice(0, 10) },
+    { name: "end_date", label: "Término (opcional)", type: "date" },
+    { name: "in_budget", label: "Entra no orçamento", type: "bool", default: true },
+    { name: "active", label: "Ativa", type: "bool", default: true },
+  ];
 
   return (
     <>
@@ -41,13 +58,15 @@ function Page() {
       <Panel className="mb-6">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <Stat label="Membros" value={members.length} />
-          <Stat label={`Renda no orçamento · ${monthLabel(mi, true)}`} value={money(total)} tone="primary" />
-          <Stat label={`Renda no orçamento · ${monthLabel(mi + 1, true)}`} value={money(next)} />
+          <Stat label={`Fontes de renda · ${monthLabel(mi, true)}`} value={money(total)} tone="primary" />
+          <Stat label={`Fontes de renda · ${monthLabel(mi + 1, true)}`} value={money(next)} />
           {members.slice(0, 1).map((m) => (
             <Stat key={m.id} label={`Renda de ${m.name} (mês atual)`} value={money(byMember(m.id))} />
           ))}
         </div>
       </Panel>
+      {!isLoading && <MonthIncome data={data} mi={mes ? monthIndexOf(`${mes}-01`) : mi} sourceFields={incomeFields} memberOpts={memberOpts}
+        onMonth={(m) => void navigate({ to: "/familia", search: { mes: monthKey(m) }, replace: true, resetScroll: false })} />}
       <div className="grid gap-6 lg:grid-cols-2">
         <CrudSection<Member>
           table="family_members"
@@ -74,17 +93,7 @@ function Page() {
           table="income_sources"
           title="Fontes de renda"
           addLabel="Nova renda"
-          fields={[
-            { name: "name", label: "Descrição (ex.: salário)", type: "text", required: true },
-            { name: "amount", label: "Valor por recebimento (R$)", type: "money", required: true, min: 0 },
-            { name: "frequency", label: "Frequência", type: "select", required: true, default: "monthly", options: Object.entries(FREQ).map(([value, label]) => ({ value, label })) },
-            { name: "pay_day", label: "Dia previsto de recebimento", type: "int", min: 1 },
-            { name: "member_id", label: "Membro", type: "select", options: memberOpts },
-            { name: "start_date", label: "Início", type: "date", required: true, default: new Date().toISOString().slice(0, 10) },
-            { name: "end_date", label: "Término (opcional)", type: "date" },
-            { name: "in_budget", label: "Entra no orçamento", type: "bool", default: true },
-            { name: "active", label: "Ativa", type: "bool", default: true },
-          ]}
+          fields={incomeFields}
           render={(i) => (
             <div className="flex justify-between gap-3">
               <div className="min-w-0">

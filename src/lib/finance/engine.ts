@@ -150,7 +150,7 @@ export function incomeAmountInMonth(inc: Income, mi: number): number {
   return round2(count * amount);
 }
 
-/** Receita familiar elegível do mês (fonte oficial: Família > Fontes de renda). */
+/** Só as fontes de renda cadastradas. A receita completa do mês é `calculateMonthlyBalance(...).income`. */
 export function eligibleIncome(incomes: Income[], mi: number): number {
   return round2(incomes.filter((i) => i.in_budget).reduce((s, i) => s + incomeAmountInMonth(i, mi), 0));
 }
@@ -246,7 +246,7 @@ export function calculateMonthlyBalance(
     if (!inc.in_budget) continue; // rendas fora do orçamento não entram
     const amt = incomeAmountInMonth(inc, mi);
     if (amt <= 0) continue;
-    items.push({ label: inc.name, amount: amt, group: "income", source: "income", memberId: inc.member_id, day: inc.pay_day ?? undefined });
+    items.push({ label: inc.name, amount: amt, group: "income", source: "income", refId: inc.id, memberId: inc.member_id, day: inc.pay_day ?? undefined });
   }
 
   for (const r of data.recurring) {

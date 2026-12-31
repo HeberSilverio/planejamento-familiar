@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
+import type { StoredLine } from "@/lib/finance/types";
 
 const TOUCHED = ["credit_cards", "commitments", "transactions", "transfers", "obligation_payments", "card_invoices", "statement_imports", "statement_lines"];
 
@@ -47,4 +48,23 @@ export function useStatementImport() {
     onError: (e: Error) => toast.error("Não foi possível desfazer", { description: e.message }),
   });
   return { save, saveInvoice, undo };
+}
+
+/** Entrada do extrato que não é renda nova: sai da receita e continua no saldo da conta. */
+export function useNotNewIncome() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ line, source }: { line: StoredLine; source: string | null }) => {
+      const linked = await supabase.from("statement_lines").update({ action: "linked", income_id: source, transaction_id: null }).eq("id", line.id);
+      if (linked.error) throw linked.error;
+      const gone = await supabase.from("transactions").delete().eq("id", line.transaction_id!);
+      if (gone.error) {
+        // Sem isto o valor contaria duas vezes no saldo.
+        await supabase.from("statement_lines").update({ action: line.action, income_id: line.income_id, transaction_id: line.transaction_id }).eq("id", line.id);
+        throw gone.error;
+      }
+    },
+    onSettled: () => Promise.all(["transactions", "statement_lines"].map((t) => qc.invalidateQueries({ queryKey: [t] }))),
+    onError: (e: Error) => toast.error("Não foi possível salvar", { description: e.message }),
+  });
 }

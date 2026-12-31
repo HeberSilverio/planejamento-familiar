@@ -149,7 +149,7 @@ export function MissionDashboard() {
         {!noData && (
           <>
             <section className="strip" aria-label="Telemetria">
-              <div><span>Receita</span><b>{noIncome ? "—" : <V>{money(view.income)}</V>}</b><small>{noIncome ? "sem receita nesta frente" : "prevista no mês"}</small></div>
+              <div><span>Receita</span><b>{noIncome ? "—" : <V>{money(view.income)}</V>}</b><small>{noIncome ? "sem receita nesta frente" : <Link to="/familia" search={{ mes: month.key }} className="text-primary underline-offset-4 hover:underline">Ver o que soma aqui</Link>}</small></div>
               <div><span>Gasto</span><b><V>{money(view.expense)}</V></b><small>{change === null ? "sem mês anterior para comparar" : `${change > 0 ? "▲" : change < 0 ? "▼" : "="} ${Math.abs(change)}% sobre ${previous.label}`}</small></div>
               <div><span>Resultado</span><b>{noIncome ? "—" : <V>{money(view.result)}</V>}</b>
                 <small className={noIncome ? "" : view.result < 0 ? "!text-destructive" : "!text-good"}>{noIncome ? "depende de receita na frente" : view.result < 0 ? "✕ falta dinheiro" : front === "all" ? "✓ depois de investir" : "✓ positivo"}</small></div>

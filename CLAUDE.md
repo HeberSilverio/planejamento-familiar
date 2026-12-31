@@ -37,6 +37,8 @@ Valide sempre com build, testes e a tela real, e diga o que não foi testado.
   vencimento ou do pagamento. Cartão sem fechamento e vencimento segue a regra de despesa avulsa.
 - **Transferência e pró-labore** (`transfers`): só mudam o saldo das contas. Não são receita nem despesa. A renda da
   família vem das fontes de renda.
+- **Receita do mês** soma fontes de renda, receitas fixas e entradas avulsas ou do extrato. Família lista todas
+  (`MonthIncome`) e o total tem de bater com a Missão. Entrada importada que não é renda nova vira linha `linked`: sai da receita, fica no saldo.
 - **Matemática centralizada:** renda, saldo, vencimentos e totais ficam em `src/lib/finance/engine.ts`, com testes em
   `src/test/`. As telas não calculam totais. Motivo: Dashboard, Família e Planejamento precisam sempre bater.
 - **Caixa e competência separados:** `projectCashFlow` (caixa) é diferente de `calculateMonthlyBalance` (competência).
