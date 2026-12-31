@@ -250,7 +250,8 @@ export function classifyStatement(lines: StatementLine[], ctx: ClassifyContext):
       const due = invoiceDueDate(month, c.closing_day!, c.due_day!);
       return { card: c, month, late: Math.abs(daysBetween(due, line.date)), total: ctx.invoices.find((i) => i.creditCardId === c.id && i.month === month)?.total };
     })).filter((c) => c.late <= 15 && !used.has(`v:${c.card.id}:${c.month}`) && !linkedInvoice(c.card.id, c.month)).sort((a, b) => a.late - b.late);
-    const exact = cards.find((c) => c.total != null && same(c.total, value));
+    const paidAs = (c: (typeof cards)[number]) => (data.cardPayments ?? []).find((p) => p.credit_card_id === c.card.id && p.reference_month === c.month && p.paid_amount != null);
+    const exact = cards.find((c) => same(n(paidAs(c)?.paid_amount ?? c.total ?? -1), value));
     if (CARD_BILL.test(d) || exact) {
       const invoiceNote = (c: (typeof cards)[number]) => `Quita a fatura do ${c.card.name}. ${c.total != null && same(c.total, value) ? "As compras dela não entram de novo."
         : c.total != null ? `Você lançou ${money(c.total)} em compras nela; a diferença não aparece como gasto.` : "Não há compras lançadas nela, então esse valor não aparece como gasto."}`;
@@ -404,6 +405,16 @@ export function classifyInvoice(lines: InvoiceLine[], ctx: InvoiceContext): { ro
     rows.push(row);
   });
   return { rows, duplicates };
+}
+
+/** Outro cartão que já tem estas mesmas compras (data e valor). Pega o mesmo arquivo enviado para dois cartões. */
+export function twinInvoice(lines: { date: string; amount: number | string }[], stored: StoredLine[], cardId: string | null): string | undefined {
+  const key = (l: { date: string; amount: number | string }) => `${l.date}|${n(l.amount).toFixed(2)}`;
+  const buys = [...new Set(lines.filter((l) => n(l.amount) < 0).map(key))];
+  if (buys.length < 3) return undefined;
+  const others = new Map<string, Set<string>>();
+  for (const s of stored) if (s.credit_card_id && s.credit_card_id !== cardId) others.set(s.credit_card_id, (others.get(s.credit_card_id) ?? new Set()).add(key(s)));
+  return [...others].find(([, set]) => buys.filter((b) => set.has(b)).length >= buys.length * 0.8)?.[0];
 }
 
 /** Fatura (mês em que fecha) cujo vencimento calculado fica mais perto do que está no arquivo. */

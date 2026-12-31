@@ -182,11 +182,11 @@ export function cardOfInvoice<T extends { name: string }>(f: InvoiceFile, cards:
 }
 export const suggestedCardName = (f: InvoiceFile) => (f.bank || f.last4 ? ["Cartão", f.bank, f.last4 && `final ${f.last4}`].filter(Boolean).join(" ") : "");
 
-/** As compras precisam somar um dos totais impressos na fatura. */
-export function checkInvoice(f: InvoiceFile): { status: "ok" | "none" } | { status: "mismatch"; difference: number } {
+/** As compras precisam somar um dos totais impressos na fatura. `carried` é o que ficou da fatura anterior. */
+export function checkInvoice(f: InvoiceFile, carried = 0): { status: "ok" | "none" } | { status: "mismatch"; difference: number } {
   // O total zerado da fatura quitada não serve para conferir as compras.
   const printed = (f.total != null ? [f.total, ...f.totals] : f.totals).filter((t) => !settledInvoice(f) || t >= 0.01);
   if (!printed.length) return { status: "none" };
   const sum = invoiceSum(f.lines);
-  return printed.some((t) => Math.abs(t - sum) < 0.01) ? { status: "ok" } : { status: "mismatch", difference: cents(printed[0]! - sum) };
+  return printed.some((t) => Math.abs(t - sum) < 0.01 || Math.abs(t - sum - carried) < 0.01) ? { status: "ok" } : { status: "mismatch", difference: cents(printed[0]! - sum) };
 }

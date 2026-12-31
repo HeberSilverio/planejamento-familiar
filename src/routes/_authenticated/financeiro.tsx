@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Empty, PageHeader, Panel, Stat } from "@/components/app/ui";
 import { CrudSection, RecordDialog, type Field } from "@/components/app/CrudSection";
 import { EntryTabs } from "@/components/app/EntryTabs";
-import { PayInvoice } from "@/components/app/PayInvoice";
+import { InvoicePayments, PayInvoice } from "@/components/app/PayInvoice";
 import { SortOthers } from "@/components/app/SortOthers";
 import { QuickEntry } from "@/components/app/QuickEntry";
 import { Button } from "@/components/ui/button";
@@ -70,7 +70,7 @@ function Line({ title, sub, value, tone }: { title: string; sub?: string | undef
   return (
     <div className="flex justify-between gap-3">
       <div className="min-w-0">
-        <p className="truncate">{title}</p>
+        <p className="break-words">{title}</p>
         {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
       </div>
       {value && <p className={tone === "income" ? "font-display whitespace-nowrap text-good" : "font-display whitespace-nowrap"}>{value}</p>}
@@ -90,7 +90,12 @@ function Page() {
   const creditCards = useTable<CreditCard>("credit_cards").data ?? [];
   const paidInvoices = useTable<PaidInvoice>("card_invoices").data ?? [];
   const cardCommitments = useTable<Commitment>("commitments").data ?? [];
-  const invoices = calculateCardInvoices(creditCards, transactions, cardCommitments);
+  const invoices = calculateCardInvoices(creditCards, transactions, cardCommitments, undefined, paidInvoices);
+  // Próxima fatura em aberto do cartão, com o valor somado das compras.
+  const cardOpen = (id: string) => {
+    const inv = invoices.find((i) => i.creditCardId === id && i.total > 0 && !paidInvoices.some((p) => p.credit_card_id === id && p.reference_month === i.month && p.paid_on));
+    return inv ? { value: money(inv.total), text: `fatura que vence ${dateBR(inv.due).slice(0, 5)} · ` } : { value: undefined, text: "nenhuma fatura em aberto · " };
+  };
   const expenseStatus = (t: Row) => {
     const card = creditCards.find((c) => c.id === t.credit_card_id);
     if (!card?.closing_day || !card.due_day) return t["paid"] ? "✓ paga" : "pendente";
@@ -141,10 +146,12 @@ function Page() {
       <li key={`${inv.creditCardId}-${inv.month}`} className="line">
         <span className={`dot ${paid ? "good" : late ? "crit" : ""}`} />
         <span className="grow">{cardName}, {monthLabel(monthIndexOf(`${inv.month}-01`), true)}
-          <small>{paid ? `✓ paga em ${dateBR(paid.paid_on)}` : `${late ? "✕ venceu" : "vence"} ${dateBR(inv.due)} · fecha ${dateBR(inv.closing)}`} · {inv.items} {inv.items === 1 ? "item" : "itens"}</small>
+          <small>{paid ? `✓ paga em ${dateBR(paid.paid_on)}` : `${late ? "✕ venceu" : "vence"} ${dateBR(inv.due)} · fecha ${dateBR(inv.closing)}`} · {inv.items} {inv.items === 1 ? "item" : "itens"}
+            {inv.carried > 0 && <><br />inclui {money(inv.carried)} da fatura anterior</>}
+            {paid && paid.paid_amount != null && Number(paid.paid_amount) !== inv.total && <><br />pago {money(paid.paid_amount)}{Number(paid.paid_amount) < inv.total && `, ${money(inv.total - Number(paid.paid_amount))} na próxima`}</>}</small>
         </span>
         <span className="font-display text-lg">{money(inv.total)}</span>
-        {!paid && <PayInvoice invoice={inv} cardName={cardName} />}
+        <PayInvoice invoice={inv} cardName={cardName} payment={paid} />
       </li>
     );
   };
@@ -222,7 +229,7 @@ function Page() {
       )}
 
       {aba === "faturas" && (
-        <div className="grid items-start gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
           <Panel title="Faturas" action={<Button size="sm" variant="kinetic" asChild><Link to="/importar" search={{ tipo: "fatura" }}><FileUp /> Importar fatura</Link></Button>}>
             {visibleInvoices.length === 0
               ? <Empty>Nenhuma compra no cartão ainda. O cartão precisa ter dia de fechamento e de vencimento.</Empty>
@@ -243,32 +250,12 @@ function Page() {
               render={(c) => (
                 <Line
                   title={c.name}
-                  sub={`Fecha dia ${c.closing_day ?? "—"} · vence dia ${c.due_day ?? "—"}`}
-                  value={money(c.credit_limit)}
+                  sub={`${cardOpen(c.id).text}limite ${money(c.credit_limit)} · fecha dia ${c.closing_day ?? "—"} · vence dia ${c.due_day ?? "—"}`}
+                  value={cardOpen(c.id).value}
                 />
               )}
             />
-            <CrudSection<PaidInvoice>
-              table="card_invoices"
-              title="Pagamentos de fatura"
-              addLabel="Registrar pagamento"
-              fields={[
-                { name: "credit_card_id", label: "Cartão", type: "select", options: cardOpts, required: true },
-                { name: "reference_month", label: "Fatura (mês em que fecha)", type: "text", required: true, hint: "Formato AAAA-MM, ex.: 2026-12" },
-                { name: "paid_on", label: "Data do pagamento", type: "date", required: true, default: today() },
-                { name: "account_id", label: "Pago de qual conta", type: "select", options: accountOpts, required: true },
-              ]}
-              render={(p) => {
-                const inv = invoices.find((i) => i.creditCardId === p.credit_card_id && i.month === p.reference_month);
-                return (
-                  <Line
-                    title={`${name(creditCards, p.credit_card_id) ?? "Cartão"} · ${p.reference_month}`}
-                    sub={`paga em ${p.paid_on ? dateBR(p.paid_on) : "—"} · de ${name(accounts, p.account_id) ?? "conta não informada"}`}
-                    value={inv ? money(inv.total) : "fatura sem compras"}
-                  />
-                );
-              }}
-            />
+            <InvoicePayments invoices={invoices} payments={paidInvoices} cards={creditCards} />
           </div>
         </div>
       )}

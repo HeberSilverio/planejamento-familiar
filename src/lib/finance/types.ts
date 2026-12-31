@@ -44,7 +44,7 @@ export interface FinanceData {
   payments?: ObligationPayment[] | undefined;
   /** Cartões e pagamentos de fatura: definem o status dos itens pagos no cartão. */
   cards?: CreditCard[] | undefined;
-  cardPayments?: { credit_card_id: string; reference_month: string; paid_on: string | null; id?: string }[] | undefined;
+  cardPayments?: { credit_card_id: string; reference_month: string; paid_on: string | null; id?: string; paid_amount?: number | string | null; account_id?: string | null }[] | undefined;
 }
 
 export type HealthStatus = "positivo" | "atencao" | "negativo";

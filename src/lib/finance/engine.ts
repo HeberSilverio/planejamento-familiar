@@ -617,6 +617,18 @@ export function projectCashFlow(
       payables.push({ ...it, origin: mi, eff });
     }
   }
+  // Fatura paga em parte: o que faltou sai do caixa na fatura seguinte, e não no dia do pagamento.
+  const invoices = calculateCardInvoices(data.cards ?? [], data.transactions, data.commitments, last + 1, data.cardPayments);
+  for (const next of invoices.filter((i) => i.carried > 0)) {
+    const before = monthKey(monthIndexOf(`${next.month}-01`) - 1);
+    const paidOn = (month: string) => data.cardPayments?.find((p) => p.credit_card_id === next.creditCardId && p.reference_month === month && p.paid_on)?.paid_on;
+    const old = invoices.find((i) => i.creditCardId === next.creditCardId && i.month === before);
+    const [was, now] = [paidOn(before), paidOn(next.month)];
+    if (!old || !was || monthIndexOf(was) < m0) continue;
+    const part = { label: "Saldo da fatura anterior", group: "expense" as const, source: "transaction" as const, origin: monthIndexOf(old.due) };
+    payables.push({ ...part, amount: -next.carried, dueDate: old.due, eff: monthIndexOf(was) });
+    payables.push({ ...part, amount: next.carried, dueDate: next.due, eff: now ? monthIndexOf(now) : null });
+  }
 
   const out: CashMonth[] = [];
   let cumulative = 0;
@@ -810,8 +822,19 @@ export interface CardInvoice {
   closing: string;
   /** Data de vencimento, AAAA-MM-DD. */
   due: string;
+  /** Compras, parcelas e assinaturas, mais o que ficou da fatura anterior. */
   total: number;
+  /** O que faltou pagar na fatura anterior. Não é gasto novo. */
+  carried: number;
   items: number;
+}
+
+export interface InvoicePayment {
+  credit_card_id: string;
+  reference_month: string;
+  paid_on: string | null;
+  /** Vazio: a fatura foi paga por inteiro. */
+  paid_amount?: number | string | null | undefined;
 }
 
 const daysIn = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -856,6 +879,7 @@ export function calculateCardInvoices(
     first_due_date: string;
   }[] = [],
   horizonMi: number = currentMonthIndex() + 12,
+  payments: InvoicePayment[] = [],
 ): CardInvoice[] {
   const byCard = new Map<string, CardInvoice>();
   for (const card of cards) {
@@ -870,17 +894,19 @@ export function calculateCardInvoices(
         closing: ymd(year, m, closingDay),
         due: invoiceDueDate(month, closingDay, dueDay),
         total: 0,
+        carried: 0,
         items: 0,
       };
       inv.total = round2(inv.total + amount);
-      inv.items += 1;
       byCard.set(key, inv);
+      return inv;
     };
+    const addItem = (month: string, amount: number) => { add(month, amount).items += 1; };
 
     for (const t of transactions) {
       if (t.credit_card_id !== card.id) continue;
       // Entrada no cartão é estorno ou crédito: abate da fatura.
-      add(t.invoice_month ?? invoiceMonthFor(t.date, closingDay), t.kind === "expense" ? Number(t.amount) : -Number(t.amount));
+      addItem(t.invoice_month ?? invoiceMonthFor(t.date, closingDay), t.kind === "expense" ? Number(t.amount) : -Number(t.amount));
     }
 
     // Vencimento depois do fechamento: a fatura fecha no mês do vencimento; senão, no mês anterior.
@@ -891,7 +917,15 @@ export function calculateCardInvoices(
       const count = c.kind === "installment" && c.installments_total != null
         ? c.installments_total
         : Math.max(0, horizonMi - first + 1);
-      for (let k = 0; k < count; k++) add(monthKey(first + k + shift), Number(c.installment_amount));
+      for (let k = 0; k < count; k++) addItem(monthKey(first + k + shift), Number(c.installment_amount));
+    }
+
+    // Pagou menos que o total: o resto passa para a fatura seguinte. Em ordem, porque uma pode empurrar a outra.
+    // Pagar a mais não vira crédito: quase sempre é compra que falta lançar aqui.
+    const mine = payments.filter((p) => p.credit_card_id === card.id && p.paid_on && p.paid_amount != null);
+    for (const p of mine.sort((a, b) => a.reference_month.localeCompare(b.reference_month))) {
+      const rest = round2((byCard.get(`${card.id}|${p.reference_month}`)?.total ?? 0) - Number(p.paid_amount));
+      if (rest > 0) add(monthKey(monthIndexOf(`${p.reference_month}-01`) + 1), rest).carried = rest;
     }
   }
   return [...byCard.values()].sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : a.creditCardId.localeCompare(b.creditCardId)));
@@ -982,7 +1016,7 @@ export function nextManeuvers(data: FinanceData, today: string = todaySaoPaulo()
       bills.push({ ...it, dueDate: it.dueDate, daysLate: Math.max(0, daysBetween(it.dueDate, today)) });
     }
   }
-  const invoices = calculateCardInvoices(data.cards ?? [], data.transactions, data.commitments).filter(
+  const invoices = calculateCardInvoices(data.cards ?? [], data.transactions, data.commitments, undefined, data.cardPayments).filter(
     (inv) => inv.total > 0 && inv.due <= limit &&
       !(data.cardPayments ?? []).some((p) => p.credit_card_id === inv.creditCardId && p.reference_month === inv.month && p.paid_on),
   );
@@ -997,16 +1031,20 @@ export function cardLimitUsage(
   cards: { id: string; name: string; credit_limit: number | string; closing_day: number | null; due_day: number | null }[],
   transactions: Transaction[],
   commitments: Parameters<typeof calculateCardInvoices>[2],
-  paid: { credit_card_id: string; reference_month: string; paid_on: string | null }[],
+  paid: InvoicePayment[],
 ) {
+  const open = (inv: CardInvoice) => !paid.some((p) => p.credit_card_id === inv.creditCardId && p.reference_month === inv.month && p.paid_on);
+  // O que ficou de uma fatura paga em parte continua ocupando o limite.
+  const carried = calculateCardInvoices(cards, transactions, commitments, undefined, paid).filter((inv) => inv.carried > 0 && open(inv));
   const installments = (commitments ?? []).filter((c) => c.kind === "installment" && c.installments_total != null);
   const invoices = calculateCardInvoices(cards, transactions, installments);
   return cards.map((card) => {
     const used = round2(
       invoices
         .filter((inv) => inv.creditCardId === card.id)
-        .filter((inv) => !paid.some((p) => p.credit_card_id === card.id && p.reference_month === inv.month && p.paid_on))
-        .reduce((s, inv) => s + inv.total, 0),
+        .filter(open)
+        .reduce((s, inv) => s + inv.total, 0)
+        + carried.filter((inv) => inv.creditCardId === card.id).reduce((s, inv) => s + inv.carried, 0),
     );
     const limit = Number(card.credit_limit) || 0;
     return { id: card.id, name: card.name, used, limit, pct: limit > 0 ? Math.round((used / limit) * 100) : 0 };

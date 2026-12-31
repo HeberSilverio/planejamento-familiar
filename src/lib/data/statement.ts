@@ -21,15 +21,15 @@ export function useStatementImport() {
     }),
   });
   const saveInvoice = useMutation({
-    mutationFn: async (v: { card: Record<string, unknown>; month: string; due: string; paidOn: string | null; lines: Record<string, unknown>[] }) => {
+    mutationFn: async (v: { card: Record<string, unknown>; month: string; due: string; paidOn: string | null; paidAmount?: number | null; lines: Record<string, unknown>[] }) => {
       const { data, error } = await supabase.rpc("import_card_invoice", { p_card: v.card as Json, p_month: v.month, p_due: v.due, p_paid: !!v.paidOn, p_lines: v.lines as Json });
       if (error) throw error;
-      // A importação grava o pagamento no vencimento. Aqui entra o dia em que ele aconteceu.
-      if (v.paidOn && v.paidOn !== v.due) {
+      // A importação grava o pagamento no vencimento. Aqui entram o dia e o valor informados.
+      if (v.paidOn) {
         const made = await supabase.from("statement_imports").select("created_payment_id").eq("id", data).single();
         const id = made.data?.created_payment_id;
-        const fixed = id ? await supabase.from("card_invoices").update({ paid_on: v.paidOn }).eq("id", id) : made;
-        if (fixed.error) toast.warning("Fatura importada, mas a data do pagamento ficou no vencimento", { description: "Corrija em Cartões e faturas, Pagamentos de fatura." });
+        const fixed = id ? await supabase.from("card_invoices").update({ paid_on: v.paidOn, paid_amount: v.paidAmount ?? null }).eq("id", id) : made;
+        if (fixed.error) toast.warning("Fatura importada, mas o dia e o valor do pagamento não foram salvos", { description: "Corrija em Cartões e faturas, Pagamentos de fatura." });
       }
       return data;
     },

@@ -10,7 +10,7 @@ import { useFinance } from "@/lib/data/useFinance";
 import { calculateCardInvoices, cardLimitUsage, invoiceDueDate, monthIndexOf, monthKey, monthLabel, todaySaoPaulo } from "@/lib/finance/engine";
 import type { Category, CreditCard, FinanceData, StoredLine } from "@/lib/finance/types";
 import { dateBR, money } from "@/lib/format";
-import { answered, classifyInvoice, invoiceMonthOf, toPayload, type ReviewRow } from "@/lib/statement/classify";
+import { answered, classifyInvoice, invoiceMonthOf, toPayload, twinInvoice, type ReviewRow } from "@/lib/statement/classify";
 import { cardOfInvoice, checkInvoice, invoiceSum, settledInvoice, suggestedCardName, type InvoiceFile } from "@/lib/statement/invoice";
 import { normalize } from "@/lib/statement/parse";
 
@@ -62,6 +62,7 @@ function Review({ file, card, cards, categories, data, stored, picker, onBack, o
   // Fatura a vencer: em aberto, salvo se a pessoa disser que já pagou. Vencida: precisa responder.
   const paid = paidAnswer || (past ? "" : "nao");
   const [paidOn, setPaidOn] = useState(settled?.on ?? "");
+  const [typedPaid, setTypedPaid] = useState<number | null | undefined>(undefined);
   const [choices, setChoices] = useState<Choices>({});
   const [off, setOff] = useState<Set<string>>(new Set());
   const [rejected, setRejected] = useState<Set<string>>(new Set());
@@ -76,7 +77,9 @@ function Review({ file, card, cards, categories, data, stored, picker, onBack, o
     () => classifyInvoice(file.lines, { card, month: month ?? "", due: due ?? todaySaoPaulo(), categories: known0, data, stored }),
     [file, card, month, due, known0, data, stored],
   );
-  const check = useMemo(() => checkInvoice(file), [file]);
+  const carried = card && month ? calculateCardInvoices([card], data.transactions, data.commitments, undefined, data.cardPayments).find((i) => i.month === month)?.carried ?? 0 : 0;
+  const check = useMemo(() => checkInvoice(file, carried), [file, carried]);
+  const twin = cards.find((c) => c.id === twinInvoice(file.lines, stored, card?.id ?? null));
   const total = settled || file.total == null ? invoiceSum(file.lines) : file.total;
 
   const choiceOf = (r: ReviewRow) => (r.key in choices ? choices[r.key]! : rejected.has(r.key) ? r.fallback : r.choice);
@@ -88,9 +91,11 @@ function Review({ file, card, cards, categories, data, stored, picker, onBack, o
 
   const alreadyPaid = !!card && !!month && (data.cardPayments ?? []).some((p) => p.credit_card_id === card.id && p.reference_month === month && p.paid_on);
   const askPaid = !!typedDue && !alreadyPaid;
+  const paidAmount = typedPaid === undefined ? total : typedPaid;
+  const badPaid = askPaid && paid === "sim" && !((paidAmount ?? 0) > 0);
   const badPaidOn = askPaid && paid === "sim" && (!paidOn || paidOn > todaySaoPaulo());
   const repeated = !card && cards.some((c) => normalize(c.name) === normalize(name));
-  const missing = [!name.trim() || repeated, !typedDue, !closingDay, !!payDay && !dayIn(payDay), askPaid && !paid, badPaidOn].filter(Boolean).length;
+  const missing = [!name.trim() || repeated, !typedDue, !closingDay, !!payDay && !dayIn(payDay), askPaid && !paid, badPaidOn, badPaid].filter(Boolean).length;
   const left = new Set(chosen.filter((r) => !answered(all[r.key])).map((r) => (r.question && !r.installment ? r.merchantKey : r.key))).size + missing;
 
   const buys = chosen.filter((r) => r.line.amount < 0);
@@ -111,7 +116,7 @@ function Review({ file, card, cards, categories, data, stored, picker, onBack, o
     if (!month || !due) return;
     saveInvoice.mutate({
       card: card ? { id: card.id, closing_day: closingDay, due_day: dueDay } : { name: name.trim(), credit_limit: limit ?? 0, closing_day: closingDay, due_day: dueDay },
-      month, due, paidOn: askPaid && paid === "sim" ? paidOn : null, lines: chosen.map((r) => toPayload(r, all[r.key]!)),
+      month, due, paidOn: askPaid && paid === "sim" ? paidOn : null, paidAmount, lines: chosen.map((r) => toPayload(r, all[r.key]!)),
     }, { onSuccess: (id) => onDone({ id, card: card?.id ?? "", month, due: typedDue, total, paid: alreadyPaid || (askPaid && paid === "sim") }) });
   }
 
@@ -124,6 +129,7 @@ function Review({ file, card, cards, categories, data, stored, picker, onBack, o
       {settled && <p className="mt-3 text-sm text-muted-foreground"><span className="text-good">✓</span> O total a pagar está zerado porque a fatura já foi paga. Vou registrar as compras do mesmo jeito.</p>}
       {check.status === "none" && <p className="mt-3 text-sm text-muted-foreground">{settled ? "As" : "O arquivo não traz o total da fatura. As"} compras lidas somam {money(total)}: compare com o app do banco antes de gravar.</p>}
       {check.status === "mismatch" && <p className="ask mt-4" role="alert"><strong>! A leitura não fecha com o total da fatura.</strong> A fatura mostra {money(invoiceSum(file.lines) + check.difference)} e as compras lidas somam {money(invoiceSum(file.lines))}. Alguma compra pode ter ficado de fora ou sido lida errada, ou há saldo do mês anterior. Compare a lista com a fatura antes de gravar.</p>}
+      {twin && <p className="ask mt-4" role="alert"><strong>! Estas compras já estão no {twin.name}.</strong> Confira se você enviou o arquivo certo. Se gravar, elas contam duas vezes.</p>}
       {picker}
 
       <div className="mt-7 grid items-center gap-7 md:grid-cols-[260px_minmax(0,1fr)]">
@@ -144,7 +150,7 @@ function Review({ file, card, cards, categories, data, stored, picker, onBack, o
               hint="Confira no app do banco."><Input id="f-closing" inputMode="numeric" value={closing} onChange={(e) => setClosing(e.target.value.replace(/\D/g, "").slice(0, 2))} /></Fact>}
           </div>
           {askPaid && <div className="mt-5"><p className="mb-2">{past ? `Ela venceu em ${dateBR(typedDue)}. Já foi paga?` : "Esta fatura já foi paga?"}</p><Chips label="Fatura já foi paga" options={[{ value: "sim", label: "Sim, já paguei" }, { value: "nao", label: "Ainda não" }]} value={paid} onChange={setPaid} />
-            {paid === "sim" && <div className="mt-4 max-w-56"><Fact id="f-paid" label="Dia do pagamento" error={!paidOn ? "Quando você pagou?" : badPaidOn ? "Use uma data até hoje." : ""}><Input id="f-paid" type="date" max={todaySaoPaulo()} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} /></Fact></div>}</div>}
+            {paid === "sim" && <div className="mt-4 grid grid-cols-2 gap-x-5"><Fact id="f-paid-amount" label="Valor pago" error={badPaid ? "Quanto você pagou?" : ""} hint={(paidAmount ?? 0) < total - 0.005 ? `Ficam ${money(total - (paidAmount ?? 0))} para a próxima fatura.` : undefined}><MoneyInput id="f-paid-amount" value={paidAmount} onChange={setTypedPaid} /></Fact><Fact id="f-paid" label="Dia do pagamento" error={!paidOn ? "Quando você pagou?" : badPaidOn ? "Use uma data até hoje." : ""}><Input id="f-paid" type="date" max={todaySaoPaulo()} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} /></Fact></div>}</div>}
         </div>
       </div>
 
@@ -193,7 +199,7 @@ export function InvoiceFinished({ done, undo }: { done: InvoiceDone; undo: React
   const card = (data.cards ?? []).find((c) => c.id === done.card);
   const usage = card && cardLimitUsage([card], data.transactions, data.commitments, data.cardPayments ?? [])[0];
   const from = monthIndexOf(`${done.month}-01`);
-  const totals = new Map(calculateCardInvoices(card ? [card] : [], data.transactions, data.commitments, from + 7).map((i) => [i.month, i.total]));
+  const totals = new Map(calculateCardInvoices(card ? [card] : [], data.transactions, data.commitments, from + 7, data.cardPayments).map((i) => [i.month, i.total]));
   const later = [...totals].filter(([m]) => m > done.month);
   const last = Math.min(7, Math.max(1, ...later.map(([m]) => monthIndexOf(`${m}-01`) - from)));
   const bars = Array.from({ length: last + 1 }, (_, i) => ({ month: monthKey(from + i), total: totals.get(monthKey(from + i)) ?? 0 }));

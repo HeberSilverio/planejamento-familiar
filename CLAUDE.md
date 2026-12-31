@@ -58,7 +58,9 @@ Valide sempre com build, testes e a tela real, e diga o que não foi testado.
 - **Importar fatura** (`/importar`, `src/lib/statement/invoice.ts`, `import_card_invoice`): pode criar o cartão. A compra fica
   presa à fatura do arquivo (`transactions.invoice_month`). "03/10" vira compromisso a partir da parcela 3
   (`first_installment`). Pagamento listado na fatura não é compra e fica de fora.
-  O cartão nunca vem marcado sem certeza (só pelo final no nome, `cardOfInvoice`). Total zerado com compras é fatura já paga (`settledInvoice`): não é erro. Assinatura e despesa fixa já cadastradas não contam em dobro.
+  O cartão nunca vem marcado sem certeza (só pelo final no nome, `cardOfInvoice`). Total zerado com compras é fatura já paga (`settledInvoice`): não é erro.
+- **Pagamento da fatura** tem valor (`card_invoices.paid_amount`; vazio = total). O que faltar passa para a fatura seguinte
+  (`carried`, em `calculateCardInvoices`), sem contar como gasto novo. Toda chamada que mostra ou soma fatura passa os pagamentos. Assinatura e despesa fixa já cadastradas não contam em dobro.
 - **Categoria** é sempre específica: não existe "Outros" (`isVague` em `src/lib/setup.ts`). Na importação, gasto sem categoria
   é sempre pergunta. O app sugere criar uma categoria, mas só cria com um toque da pessoa. Pode ser criada onde é escolhida
   (`NewCategory`). Gastos antigos em "Outros" são resolvidos pela pessoa em Lançar (`SortOthers`).

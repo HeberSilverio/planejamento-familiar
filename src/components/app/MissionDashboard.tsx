@@ -79,7 +79,7 @@ export function MissionDashboard() {
   const planned = envelopes.some((e) => e.limit > 0);
 
   const cards = data.cards ?? [];
-  const invoices = calculateCardInvoices(cards, data.transactions, data.commitments);
+  const invoices = calculateCardInvoices(cards, data.transactions, data.commitments, undefined, paid);
   const balances = calculateAccountBalances(accounts, data.transactions, today, [...invoicePaymentsForBalance(invoices, paid), ...statementMovements(statement)], transfers);
   const active = accounts.filter((a) => !a.archived);
   const cash = active.filter((a) => a.kind !== "investimento").reduce((s, a) => s + (balances.get(a.id) ?? 0), 0);

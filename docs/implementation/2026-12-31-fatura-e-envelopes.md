@@ -46,3 +46,11 @@ Em 31/12/2026: envelopes faltam no guia inicial; categorias essenciais precisam 
   leva o final do cartão, e as importações anteriores avisam quando há duas no mesmo cartão e mês.
 - Relato: fatura paga antes do vencimento, com total zerado, era tratada como leitura errada. Agora é aceita, usa a soma das
   compras e já vem como paga, com o dia do pagamento. A pessoa pode mudar.
+
+## Valor pago da fatura (31/12/2026)
+- Pedido: campo com o valor pago, preenchido com o total da fatura e editável, porque a fatura pode ser paga em parte.
+- `card_invoices.paid_amount` guarda o valor. Vazio significa paga por inteiro.
+- O que falta passa para a fatura seguinte (`CardInvoice.carried`). Não é gasto novo: só muda caixa, limite e total da próxima.
+  Juros não são estimados: entram pela fatura seguinte. Pagar acima do total lançado não vira crédito.
+- Mesmo arquivo em dois cartões gera aviso na conferência e em Importações anteriores (`twinInvoice`).
+- Migração 18: desfazer a importação também remove o pagamento que ela criou, mesmo com valor corrigido.

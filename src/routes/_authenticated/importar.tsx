@@ -20,7 +20,7 @@ import {
 } from "@/lib/finance/engine";
 import type { Account, Category, CreditCard, FinanceData, StatementImport, StoredLine } from "@/lib/finance/types";
 import { dateBR, money } from "@/lib/format";
-import { answered, classifyStatement, summarizeReview, toPayload, type Choice, type ClassifyContext, type ReviewRow } from "@/lib/statement/classify";
+import { answered, twinInvoice, classifyStatement, summarizeReview, toPayload, type Choice, type ClassifyContext, type ReviewRow } from "@/lib/statement/classify";
 import { checkStatement, type Checkpoint, type Statement, type StatementLine } from "@/lib/statement/parse";
 import type { InvoiceFile } from "@/lib/statement/invoice";
 import { PasswordNeeded, readInvoice, readStatement } from "@/lib/statement/read";
@@ -56,7 +56,7 @@ function Page() {
   function start(account: Account, statement: Statement) {
     const { rows, duplicates } = classifyStatement(statement.lines, {
       account, accounts, categories: categories.data ?? [], data, transfers: transfers.data ?? [], stored: stored.data ?? [],
-      invoices: calculateCardInvoices(data.cards ?? [], data.transactions, data.commitments),
+      invoices: calculateCardInvoices(data.cards ?? [], data.transactions, data.commitments, undefined, data.cardPayments),
     });
     setReview({ account, statement, rows, duplicates });
   }
@@ -143,10 +143,17 @@ function Upload({ accounts, cards, onRead, onInvoice }: {
   );
 }
 
+/** Importações de cartões diferentes com as mesmas compras: o mesmo arquivo entrou nos dois. */
+function useTwins(imports: StatementImport[]) {
+  const stored = useTable<StoredLine>("statement_lines", "date").data ?? [];
+  return new Map(imports.filter((i) => i.credit_card_id).map((i) => [i.id, twinInvoice(stored.filter((l) => l.import_id === i.id), stored, i.credit_card_id)]));
+}
+
 function History({ accounts, cards }: { accounts: Account[]; cards: CreditCard[] }) {
   const imports = [...(useTable<StatementImport>("statement_imports").data ?? [])].reverse().slice(0, 8);
   const slot = (i: StatementImport) => `${i.credit_card_id}|${i.invoice_month}`;
   const twice = (i: StatementImport) => !!i.credit_card_id && imports.filter((x) => slot(x) === slot(i)).length > 1;
+  const twins = useTwins(imports);
   if (!imports.length) return null;
   return (
     <section className="mt-12">
@@ -157,7 +164,8 @@ function History({ accounts, cards }: { accounts: Account[]; cards: CreditCard[]
             ? <>Fatura {cards.find((c) => c.id === i.credit_card_id)?.name ?? "do cartão"}, {monthLabel(monthIndexOf(`${i.invoice_month}-01`), true)}</>
             : <>{accounts.find((a) => a.id === i.account_id)?.name ?? "Conta arquivada"}, {short(i.period_start)} a {dateBR(i.period_end)}</>}
             <small>{i.credit_card_id ? plural(i.lines_count, "compra", "compras") : plural(i.lines_count, "movimento", "movimentos")}, importada em {new Date(i.created_at).toLocaleDateString("pt-BR")}
-              {twice(i) && <span className="block text-warn">! Há duas importações neste cartão no mesmo mês. Se uma é de outro cartão, desfaça e importe de novo.</span>}</small></span>
+              {twice(i) && <span className="block text-warn">! Há duas importações neste cartão no mesmo mês. Se uma é de outro cartão, desfaça e importe de novo.</span>}
+              {twins.get(i.id) && <span className="block text-warn">! As mesmas compras também estão em {cards.find((c) => c.id === twins.get(i.id))?.name ?? "outro cartão"}. O arquivo pode ter sido enviado duas vezes: desfaça a que estiver errada.</span>}</small></span>
           <UndoButton id={i.id} label="Desfazer" />
         </li>
       ))}</ul>
@@ -303,7 +311,7 @@ function Finished({ done, onUndone }: { done: Done; onUndone: () => void }) {
   const { update } = useTableMutations("accounts");
   const { summary, closing } = done;
   const ours = closing && calculateAccountBalances([account], data.transactions, closing.date, [
-    ...invoicePaymentsForBalance(calculateCardInvoices(data.cards ?? [], data.transactions, data.commitments), paid), ...statementMovements(stored),
+    ...invoicePaymentsForBalance(calculateCardInvoices(data.cards ?? [], data.transactions, data.commitments, undefined, paid), paid), ...statementMovements(stored),
   ], transfers).get(account.id);
   const differs = closing && ours != null && closing.date >= account.opening_date && Math.abs(ours - closing.balance) >= 0.01;
 
