@@ -235,6 +235,7 @@ function ReviewList({ review, accounts, data, onBack, onDone }: {
     return [
       { options: useful.map((c) => ({ label: c.name, choice: { do: "expense", category: c.id } })) },
       { label: "Conta fixa já cadastrada", options: bills.map((i) => ({ label: i.label, choice: { do: "payment", type: i.payType as "recurring", id: i.refId!, month: i.monthKey! } })) },
+      { label: "Fora da conta do mês", options: [{ label: "Não é gasto (acerto, repasse)", choice: NOT_INCOME }] },
       transfer,
     ];
   };

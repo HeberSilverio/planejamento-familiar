@@ -169,6 +169,16 @@ ${tail}`, TODAY);
     expect(rows[3]).toMatchObject({ group: "ask", title: "Conversão de USD" });
   });
 
+  it("fatura de um cartão que não está cadastrado não quita a de outro", () => {
+    const cards = [{ id: "k", name: "Cartão Itaú Visa", closing_day: 5, due_day: 15 }];
+    const paid = [{ id: "p", credit_card_id: "k", reference_month: "2026-12", paid_on: "2026-12-08", account_id: null, paid_amount: null }];
+    const pay = l("12-13", "Pagamento de fatura Cartão de crédito", -349.25);
+    const row0 = run([pay], { data: { cards, cardPayments: paid } }).rows[0]!;
+    expect(row0).toMatchObject({ group: "ask", choice: null });
+    expect(row0.question!.options.at(-1)!.choice).toMatchObject({ do: "expense" });
+    expect(run([pay], { data: { cards } }).rows[0]).toMatchObject({ group: "known", choice: { do: "invoice", card: "k" } });
+  });
+
   it("Pix do próprio titular pergunta de onde veio e não soma sozinho", () => {
     const { rows } = run([l("12-10", "PIX RECEBIDO CARLA MENDES ROCHA", 500), l("12-11", "PIX RECEBIDO CARLA SOUZA", 50)], { family: ["Carla Mendes"] });
     expect(rows.map((r) => [r.group, r.choice])).toEqual([["ask", null], ["in", { do: "income" }]]);

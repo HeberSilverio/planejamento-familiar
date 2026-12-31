@@ -154,6 +154,7 @@ function nameMatches(label: string, description: string): boolean {
 
 /** Entra no saldo da conta, mas não soma na receita. */
 export const NOT_INCOME: Choice = { do: "linked", income: null };
+const NOT_MINE = { label: "Não é gasto meu (vaquinha, acerto)", choice: NOT_INCOME };
 
 export function classifyStatement(lines: StatementLine[], ctx: ClassifyContext): { rows: ReviewRow[]; duplicates: StatementLine[] } {
   const { account, categories, data, stored } = ctx;
@@ -291,7 +292,9 @@ export function classifyStatement(lines: StatementLine[], ctx: ClassifyContext):
       const invoiceNote = (c: (typeof cards)[number]) => `Quita a fatura do ${c.card.name}. ${c.total != null && same(c.total, value) ? "As compras dela não entram de novo."
         : c.total != null ? `Você lançou ${money(c.total)} em compras nela; a diferença não aparece como gasto.` : "Não há compras lançadas nela, então esse valor não aparece como gasto."}`;
       const perCard = cards.filter((c, i) => cards.findIndex((x) => x.card.id === c.card.id) === i);
-      const pick = exact ?? (perCard.length === 1 ? perCard[0] : perCard.find((c) => nameMatches(c.card.name, line.description)));
+      // Um cartão só, mas com a fatura já paga: este pagamento deve ser de outro cartão.
+      const alone = perCard.length === 1 && !(data.cardPayments ?? []).some((p) => p.credit_card_id === perCard[0]!.card.id && p.reference_month === perCard[0]!.month && p.paid_on);
+      const pick = exact ?? (alone ? perCard[0] : perCard.find((c) => nameMatches(c.card.name.replace(/cart[aã]o|cr[eé]dito|banco/gi, " "), line.description)));
       if (pick) {
         claim(`v:${pick.card.id}:${pick.month}`);
         return void known({ do: "invoice", card: pick.card.id, month: pick.month }, "Fatura do cartão", invoiceNote(pick));
@@ -299,7 +302,7 @@ export function classifyStatement(lines: StatementLine[], ctx: ClassifyContext):
       if (perCard.length) {
         rows.push({ ...row, title: "Fatura do cartão", group: "ask", choice: null, question: { text: "De qual cartão é esta fatura?", options: [
           ...perCard.map((c) => ({ label: c.card.name, choice: { do: "invoice", card: c.card.id, month: c.month } as Choice })),
-          { label: "Não é fatura, é um gasto", choice: fallback },
+          { label: "De um cartão que não está no Discovery, ou outro gasto", choice: fallback },
         ] } });
         return;
       }
@@ -331,7 +334,7 @@ export function classifyStatement(lines: StatementLine[], ctx: ClassifyContext):
       return;
     }
     if (!learned.has(key) && !category && /^(TED|DOC|TRANSF|TBI|PIX TRANSF|PIX ENVIADO|SENT MONEY|ENVIOU)/.test(d)) {
-      rows.push({ ...row, group: "ask", choice: null, question: { text: "O que foi isso?", category: true, suggest, options: toAccount } });
+      rows.push({ ...row, group: "ask", choice: null, question: { text: "O que foi isso?", category: true, suggest, options: [...toAccount, NOT_MINE] } });
       return;
     }
     if (!category) return void rows.push({ ...row, group: "ask", choice: null, question: { text: unknownText(suggest), category: true, suggest, options: [] } });
