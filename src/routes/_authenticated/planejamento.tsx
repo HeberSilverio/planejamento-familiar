@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { MonthDetail } from "@/components/app/PaymentLists";
 import { EnvelopeConfig, EnvelopeList } from "@/components/app/Envelopes";
@@ -30,6 +30,7 @@ function Page() {
   const now = currentMonthIndex();
   const cashByKey = useMemo(() => new Map(projectCashFlow(data, 12).map((c) => [c.key, c])), [data]);
   const cur = months[0];
+  const next = months[1];
   const [sel, setSel] = useState(0);
   const selected = months[sel] ?? cur;
 
@@ -77,6 +78,10 @@ function Page() {
       <section className="mb-12">
         <p className="text-sm text-muted-foreground">Sobra prevista em {cur.fullLabel}, depois da meta de guardar</p>
         <p className={`font-display text-5xl sm:text-6xl font-light ${cur.balanceAfterTarget < 0 ? "text-destructive" : ""}`}>{money(cur.balanceAfterTarget)}</p>
+        <p className="mt-3 max-w-2xl text-sm text-muted-foreground">
+          São {money(cur.income)} de receitas menos {money(cur.expense)} de despesas{cur.investment > 0 && `, ${money(cur.investment)} de investimentos`} e {money(cur.remaining)} que faltam para a sua meta de guardar {cur.targetPct}%. Sem a meta, o mês fecha em <b className={cur.balance < 0 ? "text-destructive" : "text-good"}>{money(cur.balance)}</b>.{" "}
+          <Link to="/configuracoes" className="text-primary underline underline-offset-4">Mudar a meta</Link>
+        </p>
         <div className="strip mt-8">
           <div><span>Receitas</span><b>{money(cur.income)}</b><small>no mês</small></div>
           <div><span>Despesas</span><b>{money(cur.expense)}</b><small>{money(cur.openExpense)} em aberto</small></div>
@@ -102,7 +107,12 @@ function Page() {
           </ResponsiveContainer>
         </div>
         {cashNow && cashNow.overdueOpen > 0 && <p className="mt-3 text-sm text-destructive">Há {money(cashNow.overdueOpen)} em contas vencidas. Descontando, restam {money(cashNow.liquid)}.</p>}
-        <p className="mt-3 text-xs text-muted-foreground">É planejamento, não saldo de banco: soma o que foi cadastrado.</p>
+        {next && (
+          <p className="mt-3 text-sm text-muted-foreground">
+            Em {next.fullLabel} estão cadastrados {money(next.income)} de receitas e {money(next.expense)} de despesas, {next.balance < 0 ? "por isso a linha desce" : "por isso a linha sobe"}. Mercado, combustível e outros gastos do dia a dia só entram quando acontecem.
+          </p>
+        )}
+        <p className="mt-3 text-xs text-muted-foreground">É planejamento, não saldo de banco: soma o que foi cadastrado desde o primeiro mês.</p>
       </Panel>
 
       <Panel title={`Envelopes de ${selected!.fullLabel}`} className="mb-6">
