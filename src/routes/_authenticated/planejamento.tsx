@@ -118,9 +118,7 @@ function Page() {
       <Panel title={`Envelopes de ${selected!.fullLabel}`} className="mb-6">
         <EnvelopeList month={selected!} />
       </Panel>
-      <Panel title="Quanto da renda vai para cada envelope" className="mb-6">
-        <EnvelopeConfig month={cur} />
-      </Panel>
+      <EnvelopeConfig month={cur} className="mb-6" />
 
       <Panel title="Receitas e despesas mês a mês" className="mb-6">
         <div className="h-72">

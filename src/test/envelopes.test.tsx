@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { calculateEnvelopes, suggestEnvelopes } from "@/lib/finance/engine";
+import { calculateEnvelopes, envelopeShare, suggestEnvelopes } from "@/lib/finance/engine";
+import { limitToPct } from "@/lib/setup";
 import type { MonthResult } from "@/lib/finance/types";
 
 const month = {
@@ -45,4 +46,11 @@ describe("empréstimo entre envelopes", () => {
     expect([by("mor").lent, by("mor").available]).toEqual([375, 15]);
   });
   it("empréstimo de outro mês não conta", () => expect(by("ali").lent).toBe(0));
+  it("soma usada, livre e excesso", () => {
+    expect(envelopeShare([60, 35])).toEqual({ total: 95, free: 5, over: false });
+    expect(envelopeShare([60, 45.5])).toEqual({ total: 105.5, free: -5.5, over: true });
+    // Três terços em reais fecham a renda sem acusar excesso.
+    const income = 4071.52;
+    expect(envelopeShare([1357.17, 1357.17, 1357.18].map((v) => limitToPct(v, income)))).toEqual({ total: 100, free: 0, over: false });
+  });
 });

@@ -2,13 +2,15 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Empty, ProgressBar } from "@/components/app/ui";
+import { MoneyInput } from "@/components/app/MoneyInput";
+import { Empty, Panel, ProgressBar } from "@/components/app/ui";
 import { useTable, useTableMutations } from "@/lib/data/tables";
 import {
-  calculateEnvelopes, suggestEnvelopes, totalEnvelopePct, type Envelope, type EnvelopeCategory, type EnvelopeLoan,
+  calculateEnvelopes, envelopeShare, suggestEnvelopes, totalEnvelopePct, type Envelope, type EnvelopeCategory, type EnvelopeLoan,
 } from "@/lib/finance/engine";
 import type { MonthResult } from "@/lib/finance/types";
 import { money } from "@/lib/format";
+import { limitToPct } from "@/lib/setup";
 import { cn } from "@/lib/utils";
 
 export function useEnvelopeCategories() {
@@ -128,44 +130,70 @@ export function EnvelopeList({ month, compact = false }: { month: MonthResult; c
   );
 }
 
-export function EnvelopeConfig({ month }: { month: MonthResult }) {
+type Limit = { pct: number; text?: string; amount?: number | null };
+const br = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+
+/** Limite de cada envelope, em % ou em reais: mudar um atualiza o outro. O que fica salvo é o %. */
+export function EnvelopeConfig({ month, className }: { month: MonthResult; className?: string }) {
   const cats = useEnvelopeCategories().filter((c) => c.kind === "expense");
   const { update } = useTableMutations("categories");
-  const [draft, setDraft] = useState<Record<string, string>>({});
-  const val = (c: EnvelopeCategory) => draft[c.id] ?? String(Math.round(Number(c.envelope_pct ?? 0) * 10) / 10);
-  const total = cats.reduce((s, c) => s + (Number(val(c)) || 0), 0);
+  const [draft, setDraft] = useState<Record<string, Limit>>({});
+  const income = month.income;
+  const of = (c: EnvelopeCategory): Limit => draft[c.id] ?? { pct: Number(c.envelope_pct ?? 0) };
+  const set = (id: string, limit: Limit) => setDraft((d) => ({ ...d, [id]: limit }));
+  const { total, free, over } = envelopeShare(cats.map((c) => of(c).pct));
+  const reais = (pct: number) => money((income * pct) / 100);
+  const changed = cats.filter((c) => draft[c.id] && draft[c.id]!.pct !== Number(c.envelope_pct ?? 0));
+
   const save = async () => {
-    if (total > 100) {
-      toast.error("A soma dos percentuais passa de 100%.");
-      return;
-    }
-    const changed = cats.filter((c) => draft[c.id] !== undefined && Number(draft[c.id]) !== Number(c.envelope_pct));
-    for (const c of changed) await update.mutateAsync({ id: c.id, values: { envelope_pct: Number(draft[c.id]) || 0 } });
-    setDraft({});
-    toast.success("Envelopes salvos");
+    if (over) return;
+    try {
+      for (const c of changed) await update.mutateAsync({ id: c.id, values: { envelope_pct: of(c).pct } });
+      setDraft({});
+      toast.success("Envelopes salvos");
+    } catch { /* A mutação já avisa o erro. O que faltou salvar continua na tela. */ }
   };
-  if (cats.length === 0) return <Empty>Cadastre categorias de despesa em Mais → Configurações.</Empty>;
+
   return (
-    <div className="space-y-3">
-      <div className="grid gap-x-12 gap-y-5 md:grid-cols-2">
-        {cats.map((c) => (
-          <div key={c.id}>
-            <div className="mb-1.5 flex items-center justify-between gap-3 text-sm">
-              <label htmlFor={`env-${c.id}`} className="truncate">{c.name}</label>
-              <span className="flex items-center gap-2"><span className="text-muted-foreground">{money((month.income * (draft[c.id] === undefined ? Number(c.envelope_pct ?? 0) : Number(draft[c.id]) || 0)) / 100)}</span>
-                <Input type="number" min={0} max={100} step="0.1" aria-label={`Percentual de ${c.name}`} className="h-8 w-20" value={val(c)} onChange={(e) => setDraft({ ...draft, [c.id]: e.target.value })} />%</span>
-            </div>
-            <input id={`env-${c.id}`} type="range" min={0} max={100} step={1} value={Number(val(c)) || 0} onChange={(e) => setDraft({ ...draft, [c.id]: e.target.value })} />
-          </div>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-        <p className={cn("text-sm", total > 100 ? "text-destructive" : "text-muted-foreground")}>
-          Total distribuído: <b>{total.toFixed(1)}%</b> de {money(month.income)} · livre {(100 - total).toFixed(1)}%
-        </p>
-        <Button size="sm" onClick={save} disabled={update.isPending || Object.keys(draft).length === 0}>Salvar percentuais</Button>
-      </div>
-    </div>
+    <Panel title="Quanto da renda vai para cada envelope" className={className ?? ""} action={cats.length > 0 && (
+      <p className="text-sm" data-testid="envelope-share">
+        <b className={over ? "text-destructive" : ""}>{br(total)}% usados</b>
+        <span className="text-muted-foreground"> · </span>
+        {over ? <b className="text-destructive">passou {br(-free)}% ({reais(-free)})</b> : <span className="text-good">{br(free)}% livres ({reais(free)})</span>}
+      </p>
+    )}>
+      {cats.length === 0 ? <Empty>Cadastre categorias de despesa em Mais → Configurações.</Empty> : <>
+        <ProgressBar value={total} tone={over ? "destructive" : "primary"} className="mb-5" />
+        <p className="mb-5 text-sm text-muted-foreground">Preencha em % ou em reais: um ajusta o outro, sobre a renda de {money(income)} deste mês. Se a renda mudar, o valor em reais acompanha.</p>
+        <div className="grid grid-cols-1 gap-x-12 gap-y-5 md:grid-cols-2">
+          {cats.map((c) => {
+            const limit = of(c);
+            return (
+              <div key={c.id}>
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-sm">
+                  <label htmlFor={`env-${c.id}`} className="min-w-28 flex-1 break-words">{c.name}</label>
+                  <span className="flex items-center gap-1.5">
+                    <span className="text-muted-foreground">R$</span>
+                    <MoneyInput aria-label={`Valor de ${c.name} em reais`} className="h-9 w-28" disabled={income <= 0}
+                      value={limit.amount !== undefined ? limit.amount : Math.round(income * limit.pct) / 100}
+                      onChange={(v) => set(c.id, { pct: limitToPct(v ?? 0, income), amount: v })} />
+                    <Input type="number" min={0} step="0.1" aria-label={`Percentual de ${c.name}`} className="ml-1.5 h-9 w-20"
+                      value={limit.text ?? String(Math.round(limit.pct * 10) / 10)}
+                      onChange={(e) => set(c.id, { pct: Math.max(0, Number(e.target.value) || 0), text: e.target.value })} />
+                    <span className="text-muted-foreground">%</span>
+                  </span>
+                </div>
+                <input id={`env-${c.id}`} type="range" min={0} max={100} step={1} value={limit.pct} onChange={(e) => set(c.id, { pct: Number(e.target.value) })} />
+              </div>
+            );
+          })}
+        </div>
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
+          {over && <p className="ask mr-auto text-sm" role="alert"><strong>! Os envelopes passam de 100% da renda.</strong> Diminua {br(-free)}% ({reais(-free)}) em algum deles para salvar.</p>}
+          <Button size="sm" onClick={() => void save()} disabled={over || update.isPending || changed.length === 0}>{update.isPending ? "Salvando…" : "Salvar envelopes"}</Button>
+        </div>
+      </>}
+    </Panel>
   );
 }
 

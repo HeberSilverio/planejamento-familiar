@@ -750,6 +750,12 @@ export function totalEnvelopePct(categories: EnvelopeCategory[]): number {
   return round2(categories.filter((c) => c.kind === "expense").reduce((s, c) => s + n(c.envelope_pct), 0));
 }
 
+/** Quanto da renda os envelopes usam. Arredonda antes de comparar: sobra de conversão não conta como excesso. */
+export function envelopeShare(pcts: number[]): { total: number; free: number; over: boolean } {
+  const total = round2(pcts.reduce((s, p) => s + p, 0));
+  return { total, free: round2(100 - total), over: total > 100 };
+}
+
 /** Em quais envelopes uma compra cabe no mês: ordena do que mais sobra para o que menos sobra. */
 export function suggestEnvelopes(envelopes: Envelope[], amount: number) {
   return envelopes
