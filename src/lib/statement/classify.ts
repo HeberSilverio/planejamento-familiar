@@ -54,8 +54,8 @@ export interface ClassifyContext {
   transfers: { id: string; from_account_id: string | null; to_account_id: string | null; amount: number | string; date: string }[];
   invoices: CardInvoice[];
   stored: StoredLine[];
-  /** Nome de quem usa: Pix entre as próprias contas não é renda. */
-  holder?: string | undefined;
+  /** Nomes de quem usa e dos membros: dinheiro entre contas da família não é renda nem gasto. */
+  family?: string[] | undefined;
 }
 
 const n = (v: unknown) => Number(v ?? 0) || 0;
@@ -63,7 +63,7 @@ const same = (a: number, b: number) => Math.abs(a - b) < 0.005;
 const br = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
 /** Prefixos que o banco põe antes do nome de quem recebeu. */
-const PREFIX = /^(RSCSS|RSCCS|RSHOP|REDSHOP|PIX QRS|PIX QR CODE|PIX TRANSF(ERENCIA)?|PIX ENVIADO|PIX RECEBIDO|PIX|COMPRA (NO )?(CARTAO|DEBITO)|COMPRA|DEB(ITO)? AUT(OMATICO)?|SISPAG|DA|TED|DOC|TRANSF(ERENCIA)?|PAG(TO|AMENTO)?( DE)?( BOLETO| TITULO| CONTA)?|BOLETO|INT|TBI|SENT MONEY TO|RECEIVED MONEY FROM|CARD TRANSACTION OF [\d.,]+ [A-Z]{3} ISSUED BY)\b[\s.\-:]*/;
+const PREFIX = /^(PAGAMENTO COM PIX|ENVIOU DINHEIRO PARA|RECEBEU DINHEIRO DE|RSCSS|RSCCS|RSHOP|REDSHOP|PIX QRS|PIX QR CODE|PIX TRANSF(ERENCIA)?|PIX ENVIADO|PIX RECEBIDO|PIX|COMPRA (NO )?(CARTAO|DEBITO)|COMPRA|DEB(ITO)? AUT(OMATICO)?|SISPAG|DA|TED|DOC|TRANSF(ERENCIA)?|PAG(TO|AMENTO)?( DE)?( BOLETO| TITULO| CONTA)?|BOLETO|INT|TBI|SENT MONEY TO|RECEIVED MONEY FROM|CARD TRANSACTION OF [\d.,]+ [A-Z]{3} ISSUED BY)\b[\s.\-:]*/;
 /** Intermediários que aparecem antes do nome da loja no cartão. */
 const GATEWAY = /^(MP|PAG|PG|EC|DL|ZP|TON|STONE|SUMUP|PAYPAL|PAGSEGURO|MERCADOPAGO) ?\*\s*/;
 
@@ -74,9 +74,11 @@ export function merchantKey(description: string): string {
   return s || normalize(description);
 }
 
+const CONVERTED = /\bCONVERT(ID[OA]S?|ED)\b/;
 const LOWER = new Set(["DE", "DA", "DO", "DOS", "DAS", "E"]);
 export function prettyTitle(description: string): string {
   const d = normalize(description);
+  if (CONVERTED.test(d)) return `Conversão de ${/\b(?!BRL)[A-Z]{3}\b(?= (CONVERTID|TO|PARA))/.exec(d)?.[0] ?? "moeda"}`;
   const name = merchantKey(description).replace(/ COM( BR)?$/, "").split(" ").map((w, i) => (i && LOWER.has(w) ? w.toLowerCase() : w.charAt(0) + w.slice(1).toLowerCase())).join(" ");
   if (/^PIX (TRANSF|ENVIADO|RECEBIDO)/.test(d)) return `Pix ${name}`;
   return name;
@@ -175,8 +177,12 @@ export function classifyStatement(lines: StatementLine[], ctx: ClassifyContext):
     s.card_invoice_id && `c:${s.card_invoice_id}`,
     s.income_id && `i:${s.income_id}:${s.date.slice(0, 7)}`,
   ].filter((x): x is string => !!x)));
-  const mine = normalize(ctx.holder ?? "").split(/[^A-Z]+/).filter((w) => w.length > 2);
-  const ownPix = (d: string) => mine.length > 1 && /^(PIX|TED|DOC|TRANSF|TBI|SENT MONEY|RECEIVED MONEY)/.test(d) && mine.slice(0, 2).every((w) => d.split(/[^A-Z]+/).includes(w));
+  const names = (ctx.family ?? []).map((f) => normalize(f).split(/[^A-Z]+/).filter((w) => w.length > 2).slice(0, 2)).filter((f) => f.length);
+  const inFamily = (d: string, key: string) => /^(PIX|TED|DOC|TRANSF|TBI|SENT MONEY|RECEIVED MONEY|ENVIOU|RECEBEU)/.test(d)
+    && names.some((f) => key.split(" ")[0] === f[0] && f.every((w) => key.split(" ").includes(w)));
+  /** A outra ponta da transferência, já importada em outra conta sem contar como renda nem gasto. */
+  const otherSide = (line: StatementLine) => stored.find((s) => s.account_id && s.account_id !== account.id && s.action === "linked" && !s.income_id && !used.has(`l:${s.id}`)
+    && same(n(s.amount), -line.amount) && Math.abs(daysBetween(s.date, line.date)) <= 1);
   const claim = (k: string) => { used.add(k); return true; };
 
   const guess = (description: string, key: string) => guessCategory(description, key, cats, learned);
@@ -226,6 +232,13 @@ export function classifyStatement(lines: StatementLine[], ctx: ClassifyContext):
       return void known({ do: "existingTransfer", id: moved.id }, `Transferência ${debit ? "para" : "de"} ${other}`, "Essa transferência já está no Discovery. Não entra de novo.");
     }
 
+    const family = inFamily(d, key);
+    const pair = family ? otherSide(line) : undefined;
+    if (pair && claim(`l:${pair.id}`)) {
+      const other = ctx.accounts.find((a) => a.id === pair.account_id)?.name ?? "outra conta";
+      return void known(NOT_INCOME, `Transferência ${debit ? "para" : "de"} ${other}`, `É a mesma que está no extrato de ${other}, em ${br(pair.date)}. Não conta como ${debit ? "gasto" : "renda"}.`);
+    }
+
     if (!debit) {
       const sources = [
         ...data.incomes.filter((i) => i.in_budget && incomeAmountInMonth(i, mi) > 0).map((i) => ({ id: i.id, name: i.name, amount: n(i.amount), day: i.pay_day, once: (i.frequency ?? "monthly") === "monthly" || i.frequency === "annual" })),
@@ -240,17 +253,24 @@ export function classifyStatement(lines: StatementLine[], ctx: ClassifyContext):
         claim(`i:${hit.id}:${line.date.slice(0, 7)}`);
         return void known({ do: "linked", income: hit.id }, hit.name, `É a renda “${hit.name}” que você cadastrou. Não soma de novo.${same(hit.amount, value) ? "" : ` O mês continua contando ${money(hit.amount)}, o valor do cadastro.`}`);
       }
-      if (SALARY.test(d) && sources.length) {
+      if (CONVERTED.test(d)) {
+        rows.push({ ...row, group: "ask", choice: null, question: { text: "Você converteu outra moeda para reais. É dinheiro que você ganhou este mês?", options: [
+          { label: "Sim, é renda", choice: { do: "income" } }, { label: "Não, eu já tinha guardado", choice: NOT_INCOME },
+        ] } });
+        return;
+      }
+      const like = !family && sources.some((s) => s.day && Math.abs(daysBetween(dueDateIn(mi, s.day), line.date)) <= 7 && Math.abs(value - s.amount) <= s.amount * 0.15 && !used.has(`i:${s.id}:${line.date.slice(0, 7)}`));
+      if ((SALARY.test(d) || like) && sources.length) {
         rows.push({ ...row, group: "ask", choice: null, question: { text: "Faz parte de uma renda que você já cadastrou?", options: [
           ...sources.map((s) => ({ label: `Sim, ${s.name}`, choice: { do: "linked", income: s.id } as Choice })),
           { label: "Não, é dinheiro a mais", choice: { do: "income" } },
         ] } });
         return;
       }
-      if (ownPix(d)) {
-        rows.push({ ...row, group: "ask", choice: null, question: { text: "Este dinheiro veio de você mesmo. De onde?", options: [
+      if (family) {
+        rows.push({ ...row, group: "ask", choice: null, question: { text: "Veio de alguém da família. De qual conta?", options: [
           ...others.map((a) => ({ label: `Veio de ${a.name}`, choice: { do: "account", id: a.id } as Choice })),
-          { label: "De outra conta minha, fora do Discovery", choice: NOT_INCOME },
+          { label: "De uma conta que não está no Discovery", choice: NOT_INCOME },
           { label: "É renda nova", choice: { do: "income" } },
         ] } });
         return;
@@ -305,11 +325,12 @@ export function classifyStatement(lines: StatementLine[], ctx: ClassifyContext):
 
     // Dinheiro para uma pessoa ou outra conta: o texto do banco não diz o que foi.
     const toAccount = others.map((a) => ({ label: `Foi para ${a.name}`, choice: { do: "account", id: a.id } as Choice }));
-    if (ownPix(d)) {
-      rows.push({ ...row, group: "ask", choice: null, question: { text: "Você mandou para você mesmo. Para onde?", options: [...toAccount, { label: "Para outra conta minha, fora do Discovery", choice: NOT_INCOME }] } });
+    if (family) {
+      rows.push({ ...row, group: "ask", choice: null, question: { text: "Foi para alguém da família. Para qual conta?", options: [...toAccount,
+        { label: "Para uma conta que não está no Discovery", choice: NOT_INCOME }, { label: "É um gasto", choice: { do: "expense", category: null } }] } });
       return;
     }
-    if (!learned.has(key) && !category && /^(TED|DOC|TRANSF|TBI|PIX TRANSF|PIX ENVIADO|SENT MONEY)/.test(d)) {
+    if (!learned.has(key) && !category && /^(TED|DOC|TRANSF|TBI|PIX TRANSF|PIX ENVIADO|SENT MONEY|ENVIOU)/.test(d)) {
       rows.push({ ...row, group: "ask", choice: null, question: { text: "O que foi isso?", category: true, suggest, options: toAccount } });
       return;
     }

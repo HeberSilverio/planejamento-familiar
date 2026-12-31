@@ -48,16 +48,17 @@ function Page() {
   const [invoiceDone, setInvoiceDone] = useState<InvoiceDone | null>(null);
   const imports = useTable<StatementImport>("statement_imports");
   const profile = useMyProfile();
+  const members = useTable<{ id: string; name: string }>("family_members");
   const cards = data.cards ?? [];
   // Rolar para o começo a cada etapa.
   const stage = [done, review, invoiceDone, invoice].map(Boolean).join();
   useEffect(() => { window.scrollTo(0, 0); }, [stage]);
   const accounts = useMemo(() => (accountsQuery.data ?? []).filter((a) => !a.archived), [accountsQuery.data]);
-  const loading = isLoading || accountsQuery.isLoading || categories.isLoading || transfers.isLoading || stored.isLoading || profile.isLoading;
+  const loading = isLoading || accountsQuery.isLoading || categories.isLoading || transfers.isLoading || stored.isLoading || profile.isLoading || members.isLoading;
 
   function start(account: Account, statement: Statement) {
     const { rows, duplicates } = classifyStatement(statement.lines, {
-      account, accounts, categories: categories.data ?? [], data, transfers: transfers.data ?? [], stored: stored.data ?? [], holder: profile.data?.name,
+      account, accounts, categories: categories.data ?? [], data, transfers: transfers.data ?? [], stored: stored.data ?? [], family: [profile.data?.name ?? "", ...(members.data ?? []).map((m) => m.name)],
       invoices: calculateCardInvoices(data.cards ?? [], data.transactions, data.commitments, undefined, data.cardPayments),
     });
     setReview({ account, statement, rows, duplicates });

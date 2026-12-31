@@ -16,8 +16,8 @@ export interface Statement {
   /** Moedas que o arquivo traz além do real. Essas linhas ficam de fora. */
   foreign?: string[] | undefined;
 }
-/** Pedaço de texto do PDF, com a posição horizontal. */
-export interface Cell { text: string; x: number; right: number }
+/** Pedaço de texto do PDF, com a posição horizontal e, quando conhecida, a altura na página. */
+export interface Cell { text: string; x: number; right: number; y?: number }
 
 const cents = (v: number) => Math.round(v * 100) / 100;
 
@@ -174,8 +174,51 @@ export function toWords(cells: Cell[]): Cell[] {
 
 const NOISE = /^(TOTAL|TOTAIS|LIMITE|RESUMO|SUBTOTAL)\b/;
 
+const OPERATION = /^\d{9,}$/;
+/** Distância máxima entre linhas de um mesmo texto quebrado. */
+const LEADING = 18;
+
+/**
+ * Extratos com o código da operação (Mercado Pago) quebram a descrição em linhas acima e abaixo do valor.
+ * Junta o texto inteiro na linha do valor e tira o código.
+ */
+function joinDescriptions(rows: Cell[][]): Cell[][] {
+  const y = (r: Cell[]) => r[0]?.y;
+  const moves = rows.map((r) => r.some((c) => OPERATION.test(c.text.trim())) && r.some((c) => AMOUNT.test(c.text.replace(/\s/g, ""))));
+  const head = rows.flatMap((r) => r.filter((c) => normalize(c.text) === "DESCRICAO"))[0];
+  if (!head || !moves.some(Boolean) || rows.some((r) => y(r) == null)) return rows;
+  const loose = rows.map((r, i) => !moves[i] && r.length === 1 && Math.abs(r[0]!.x - head.x) < 3);
+  const near = (a: number, b: number) => { const gap = y(rows[a]!)! - y(rows[b]!)!; return gap >= 0 && gap <= LEADING; };
+  const taken = new Set<number>();
+  const joined = new Map<number, number[]>();
+  moves.forEach((move, i) => {
+    if (!move) return;
+    const block = [i];
+    for (let k = i - 1; k >= 0 && loose[k] && !taken.has(k) && near(k, k + 1); k--) block.unshift(k);
+    for (let k = i + 1; k < rows.length && loose[k] && near(k - 1, k); k++) block.push(k);
+    block.forEach((k) => taken.add(k));
+    joined.set(i, block);
+  });
+  // Texto que ficou no fim da página pertence ao primeiro valor da página seguinte.
+  loose.forEach((is, i) => {
+    if (!is || taken.has(i)) return;
+    const next = moves.findIndex((m, k) => m && k > i);
+    if (next < 0 || y(rows[next]!)! <= y(rows[i]!)!) return;
+    joined.get(next)!.splice(joined.get(next)!.findIndex((k) => k > i), 0, i);
+    taken.add(i);
+  });
+  return rows.flatMap((r, i) => {
+    const block = joined.get(i);
+    if (!block) return taken.has(i) ? [] : [r];
+    const isText = (c: Cell) => Math.abs(c.x - head.x) < 3;
+    const text = block.flatMap((k) => rows[k]!.filter(isText).map((c) => c.text.trim())).join(" ");
+    return [[...r.filter((c) => !isText(c) && !OPERATION.test(c.text.trim())), { text, x: head.x, right: head.x + 1 }]];
+  });
+}
+
 /** Linhas do PDF, de cima para baixo. Serve para extratos em tabela com data, descrição e valor. */
-export function parsePdfRows(rows: Cell[][], today: string): Statement {
+export function parsePdfRows(file: Cell[][], today: string): Statement {
+  const rows = joinDescriptions(file);
   const full = rows.flatMap((r) => r.map((c) => c.text).join(" ").match(/\b\d{2}\/\d{2}\/\d{4}\b/g) ?? []).map((d) => parseDate(d, today)!).filter((d) => d && d <= today).sort();
   const ref = full.at(-1) ?? today;
   const lines: StatementLine[] = [];

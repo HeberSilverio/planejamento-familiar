@@ -136,14 +136,41 @@ ${tail}`, TODAY);
     expect(t.lines.map((x) => x.amount)).toEqual([-108, -500, 1000]);
     expect(checkStatement(t)).toEqual({ status: "ok" });
     expect(prettyTitle(t.lines[0]!.description)).toBe("Saneamento Cidade");
-    const { rows } = run(t.lines as any, { holder: "Carla Mendes", data: { recurring: [{ id: "agua", name: "Água", amount: 100, kind: "expense", day_of_month: 8, start_date: "2026-01-01", end_date: null }] } });
+    const { rows } = run(t.lines as any, { family: ["Carla Mendes"], data: { recurring: [{ id: "agua", name: "Água", amount: 100, kind: "expense", day_of_month: 8, start_date: "2026-01-01", end_date: null }] } });
     expect(rows[0]).toMatchObject({ group: "known", choice: { do: "payment", id: "agua" } });
     expect(rows[1]).toMatchObject({ group: "ask", choice: null });
-    expect(rows[1]!.question!.options.map((o) => o.choice)).toEqual([{ do: "account", id: "poup" }, { do: "linked", income: null }]);
+    expect(rows[1]!.question!.options.map((o) => o.choice)).toEqual([{ do: "account", id: "poup" }, { do: "linked", income: null }, { do: "expense", category: null }]);
+  });
+
+  it("Mercado Pago: junta a descrição quebrada em volta do valor, mesmo na troca de página", () => {
+    const at = (y: number, ...cells: [string, number][]) => row(...cells).map((c) => ({ ...c, y }));
+    const move = (y: number, date: string, id: string, value: string, balance: string, text?: string) =>
+      at(y, [date, 30], ...(text ? [[text, 89] as [string, number]] : []), [id, 197], [value, 300], [balance, 370]);
+    const head = (y: number) => at(y, ["Data", 40], ["Descrição", 89], ["ID da operação", 197], ["Valor", 312], ["Saldo", 384]);
+    const t = parsePdfRows([
+      head(440), at(416, ["Pix recebido EMPRESA", 89]), move(410, "01-12-2026", "191000000001", "R$ 1.500,00", "R$ 1.500,00"), at(405, ["ACME LTDA", 89]),
+      at(380, ["Pix enviado Rui", 89]), move(373, "02-12-2026", "191000000002", "R$ -100,00", "R$ 1.400,00"), at(368, ["Mendes", 89]),
+      at(98, ["Pagamento com Pix", 89]), at(13, ["1/2", 398]),
+      head(584), move(560, "03-12-2026", "191000000003", "R$ -8,00", "R$ 1.392,00", "MERCEARIA E"), at(546, ["DISTRIBUIDORA SOL", 89]),
+      move(507, "04-12-2026", "191000000004", "R$ 0,09", "R$ 1.392,09", "Rendimentos"),
+    ], TODAY);
+    expect(t.lines.map((x) => [x.description, x.amount])).toEqual([["Pix recebido EMPRESA ACME LTDA", 1500], ["Pix enviado Rui Mendes", -100],
+      ["Pagamento com Pix MERCEARIA E DISTRIBUIDORA SOL", -8], ["Rendimentos", 0.09]]);
+    expect(checkStatement(t)).toEqual({ status: "ok" });
+    expect(prettyTitle(t.lines[2]!.description)).toBe("Mercearia e Distribuidora Sol");
+  });
+
+  it("transferência entre contas já importadas, salário parecido e conversão de moeda", () => {
+    const { rows } = run([l("12-19", "Enviou dinheiro para CARLA MENDES ROCHA", -600), l("12-19", "Enviou dinheiro para CARLA MENDES ROCHA", -650), l("12-04", "PIX RECEBIDO ACME LTDA", 6000), l("12-09", "450,00 USD convertidos para 2.560,04 BRL", 2560.04)], {
+      family: ["Carla"], stored: [{ id: "s1", account_id: "poup", date: "2026-12-19", amount: 600, position: 1, merchant_key: "CARLA", action: "linked", income_id: null }] });
+    expect(rows[0]).toMatchObject({ group: "known", title: "Transferência para Poupança", choice: { do: "linked", income: null } });
+    expect(rows[1]).toMatchObject({ group: "ask", choice: null });
+    expect(rows[2]!.question!.options[0]).toEqual({ label: "Sim, Salário", choice: { do: "linked", income: "sal" } });
+    expect(rows[3]).toMatchObject({ group: "ask", title: "Conversão de USD" });
   });
 
   it("Pix do próprio titular pergunta de onde veio e não soma sozinho", () => {
-    const { rows } = run([l("12-10", "PIX RECEBIDO CARLA MENDES ROCHA", 500), l("12-11", "PIX RECEBIDO CARLA SOUZA", 50)], { holder: "Carla Mendes" });
+    const { rows } = run([l("12-10", "PIX RECEBIDO CARLA MENDES ROCHA", 500), l("12-11", "PIX RECEBIDO CARLA SOUZA", 50)], { family: ["Carla Mendes"] });
     expect(rows.map((r) => [r.group, r.choice])).toEqual([["ask", null], ["in", { do: "income" }]]);
     expect(rows[0]!.question!.options.map((o) => o.choice)).toEqual([{ do: "account", id: "poup" }, { do: "linked", income: null }, { do: "income" }]);
   });

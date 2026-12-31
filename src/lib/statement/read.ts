@@ -60,7 +60,7 @@ async function readPdf(data: Uint8Array, name: string, password?: string): Promi
       for (const item of content.items) {
         if (!("str" in item) || !item.str.trim()) continue;
         const [x, y] = [item.transform[4] as number, item.transform[5] as number];
-        const cell = { text: item.str, x, right: x + item.width };
+        const cell = { text: item.str, x, right: x + item.width, y };
         const row = page.find((r) => Math.abs(r.y - y) <= 2.5);
         if (row) row.cells.push(cell); else page.push({ y, cells: [cell] });
       }
