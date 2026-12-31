@@ -63,6 +63,23 @@ describe("leitura do extrato", () => {
     expect(t.lines.map((l) => l.amount)).toEqual([-412.9, 1000]);
     expect(checkStatement(t)).toEqual({ status: "ok" });
   });
+
+  it("saldo do dia em linha própria: o negativo sem sinal e o de abertura são reconhecidos", () => {
+    const pdf = (buy: string) => parsePdfRows([
+      row(["Data", 20], ["Lançamentos", 90], ["Valor (R$)", 400], ["Saldo (R$)", 500]),
+      row(["12/12/2026", 20], ["120,00", 500]),
+      row(["12/12/2026", 20], ["PIX RECEBIDO", 90], ["200,00", 400]),
+      row(["11/12/2026", 20], ["80,00", 500]),
+      row(["11/12/2026", 20], ["MERCADO", 90], [buy, 400]),
+      row(["10/12/2026", 20], ["PADARIA", 90], ["-10,00", 400]),
+      row(["10/12/2026", 20], ["20,00", 500]),
+    ], TODAY);
+    const t = pdf("-90,00");
+    expect(t.opening).toBe(20);
+    expect(t.balances).toEqual([{ date: "2026-12-11", balance: -80 }, { date: "2026-12-12", balance: 120 }]);
+    expect(checkStatement(t)).toEqual({ status: "ok" });
+    expect(checkStatement(pdf("-91,00")).status).toBe("mismatch");
+  });
 });
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -107,6 +124,12 @@ describe("separação do extrato", () => {
     const { rows } = run([l("12-20", "ADIANTAMENTO SALARIO", 2600)]);
     expect(rows[0]).toMatchObject({ group: "ask", choice: null });
     expect(rows[0]!.question!.options[0]!.choice).toEqual({ do: "linked", income: "sal" });
+  });
+
+  it("Pix do próprio titular pergunta de onde veio e não soma sozinho", () => {
+    const { rows } = run([l("12-10", "PIX RECEBIDO CARLA MENDES ROCHA", 500), l("12-11", "PIX RECEBIDO CARLA SOUZA", 50)], { holder: "Carla Mendes" });
+    expect(rows.map((r) => [r.group, r.choice])).toEqual([["ask", null], ["in", { do: "income" }]]);
+    expect(rows[0]!.question!.options.map((o) => o.choice)).toEqual([{ do: "account", id: "poup" }, { do: "linked", income: null }, { do: "income" }]);
   });
 
   it("pergunta quando é Pix para pessoa, mas não quando é estabelecimento", () => {

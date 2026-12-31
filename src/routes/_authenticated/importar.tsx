@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useMyProfile } from "@/lib/data/profile";
 import { useStatementImport } from "@/lib/data/statement";
 import { useTable, useTableMutations } from "@/lib/data/tables";
 import { useFinance } from "@/lib/data/useFinance";
@@ -20,7 +21,7 @@ import {
 } from "@/lib/finance/engine";
 import type { Account, Category, CreditCard, FinanceData, StatementImport, StoredLine } from "@/lib/finance/types";
 import { dateBR, money } from "@/lib/format";
-import { answered, twinInvoice, classifyStatement, summarizeReview, toPayload, type Choice, type ClassifyContext, type ReviewRow } from "@/lib/statement/classify";
+import { NOT_INCOME, answered, twinInvoice, classifyStatement, summarizeReview, toPayload, type Choice, type ClassifyContext, type ReviewRow } from "@/lib/statement/classify";
 import { checkStatement, type Checkpoint, type Statement, type StatementLine } from "@/lib/statement/parse";
 import type { InvoiceFile } from "@/lib/statement/invoice";
 import { PasswordNeeded, readInvoice, readStatement } from "@/lib/statement/read";
@@ -46,16 +47,17 @@ function Page() {
   const [invoice, setInvoice] = useState<InvoiceFile | null>(null);
   const [invoiceDone, setInvoiceDone] = useState<InvoiceDone | null>(null);
   const imports = useTable<StatementImport>("statement_imports");
+  const profile = useMyProfile();
   const cards = data.cards ?? [];
   // Rolar para o começo a cada etapa.
   const stage = [done, review, invoiceDone, invoice].map(Boolean).join();
   useEffect(() => { window.scrollTo(0, 0); }, [stage]);
   const accounts = useMemo(() => (accountsQuery.data ?? []).filter((a) => !a.archived), [accountsQuery.data]);
-  const loading = isLoading || accountsQuery.isLoading || categories.isLoading || transfers.isLoading || stored.isLoading;
+  const loading = isLoading || accountsQuery.isLoading || categories.isLoading || transfers.isLoading || stored.isLoading || profile.isLoading;
 
   function start(account: Account, statement: Statement) {
     const { rows, duplicates } = classifyStatement(statement.lines, {
-      account, accounts, categories: categories.data ?? [], data, transfers: transfers.data ?? [], stored: stored.data ?? [],
+      account, accounts, categories: categories.data ?? [], data, transfers: transfers.data ?? [], stored: stored.data ?? [], holder: profile.data?.name,
       invoices: calculateCardInvoices(data.cards ?? [], data.transactions, data.commitments, undefined, data.cardPayments),
     });
     setReview({ account, statement, rows, duplicates });
@@ -221,7 +223,7 @@ function ReviewList({ review, accounts, data, onBack, onDone }: {
     const transfer: OptionGroup = { label: r.line.amount < 0 ? "Foi para outra conta sua" : "Veio de outra conta sua", options: others.map((a) => ({ label: a.name, choice: { do: "account", id: a.id } })) };
     if (r.line.amount > 0) {
       return [
-        { label: "Entrada", options: [{ label: "Dinheiro a mais", choice: { do: "income" } }] },
+        { label: "Entrada", options: [{ label: "Dinheiro a mais", choice: { do: "income" } }, { label: "Não é renda (devolução, acerto)", choice: NOT_INCOME }] },
         { label: "Renda já cadastrada", options: [...data.incomes.filter((i) => i.in_budget && incomeAmountInMonth(i, mi) > 0), ...data.recurring.filter((x) => x.kind === "income")]
           .map((i) => ({ label: i.name, choice: { do: "linked", income: i.id } })) },
         transfer,
@@ -284,7 +286,7 @@ function ReviewList({ review, accounts, data, onBack, onDone }: {
       )}
 
       {out.length > 0 && <section className="mt-11"><h3 className="font-display text-2xl">Gastos novos</h3><p className="text-sm text-muted-foreground">Ao trocar uma categoria, o Discovery lembra dela na próxima vez.</p><ul>{out.map(newRow)}</ul></section>}
-      {inn.length > 0 && <section className="mt-11"><h3 className="font-display text-2xl">Entradas novas</h3><p className="text-sm text-muted-foreground">Dinheiro que não faz parte das rendas cadastradas.</p><ul>{inn.map(newRow)}</ul></section>}
+      {inn.length > 0 && <section className="mt-11"><h3 className="font-display text-2xl">Entradas novas</h3><p className="text-sm text-muted-foreground">Somam na receita do mês. Se for devolução, vaquinha ou acerto, troque para “Não é renda”.</p><ul>{inn.map(newRow)}</ul></section>}
 
       <LeftOut duplicates={duplicates} skipped={skipped} />
 

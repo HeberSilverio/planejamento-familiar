@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 
@@ -28,4 +29,15 @@ export async function fetchProfile(userId: string): Promise<Profile | null> {
 export async function saveProfile(userId: string, values: Partial<Omit<Profile, "id">>) {
   const { error } = await supabase.from("profiles").upsert({ id: userId, ...values }, { onConflict: "id" });
   if (error) throw error;
+}
+
+/** Perfil de quem está usando o app agora. */
+export function useMyProfile() {
+  return useQuery({
+    queryKey: ["profile", "me"],
+    queryFn: async () => {
+      const { data } = await supabase.auth.getUser();
+      return data.user ? fetchProfile(data.user.id) : null;
+    },
+  });
 }

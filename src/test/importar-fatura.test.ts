@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { classifyInvoice, invoiceMonthOf, merchantKey, toPayload, type InvoiceContext } from "@/lib/statement/classify";
-import { cardOfInvoice, settledInvoice, suggestedCardName, checkInvoice, invoiceFromList, invoiceSum, parseInstallment, parseInvoicePdf } from "@/lib/statement/invoice";
+import { cardOfInvoice, settledInvoice, suggestedCardName, checkInvoice, invoiceFromList, invoiceSum, paidAhead, parseInstallment, parseInvoicePdf } from "@/lib/statement/invoice";
 import { parseCsv, parseOfx, type Cell } from "@/lib/statement/parse";
 import { calculateCardInvoices, calculateFutureCommitments, calculateMonthlyBalance, monthIndexOf } from "@/lib/finance/engine";
 
@@ -35,6 +35,33 @@ describe("leitura da fatura", () => {
       ["2026-10-14", "LOJA CASA", -250, 3], ["2026-12-22", "CALCADOS SUL", -129.4, 1]]);
     expect(checkInvoice(f)).toEqual({ status: "ok" });
     expect(checkInvoice({ ...f, lines: f.lines.slice(0, -1) })).toEqual({ status: "mismatch", difference: 129.4 });
+  });
+
+  it("valor em dólar da outra coluna não vira valor do pagamento, e o IOF entra", () => {
+    const f = parseInvoicePdf([
+      row(["Banco Itaú", 20], ["Cartão final 0000", 300]),
+      row(["Total desta fatura", 20], ["Vencimento", 200]), row(["R$ 150,00", 20], ["05/01/2027", 200]),
+      row(["Pagamentos efetuados", 20], ["Lançamentos internacionais", 340]),
+      row(["05/12", 20], ["Pagamento via conta", 60], ["-300,00", 300], ["DATA ESTABELECIMENTO", 345], ["US$", 500], ["R$", 540]),
+      row(["10/12", 20], ["Pagamento via conta", 60], ["-40,00", 300], ["10/12", 345], ["SERVIDOR NUVEM", 380], ["100,00", 530]),
+      row(["12/12", 20], ["Pagamento via conta", 60], ["-10,00", 300], ["20,00", 440], ["USD", 470], ["20,00", 500]),
+      row(["11/12", 20], ["PADARIA SOL", 60], ["95,00", 300], ["Repasse de IOF em R$", 345], ["5,00", 530]),
+      row(["Total dos lançamentos atuais", 20], ["200,00", 300]),
+    ], TODAY);
+    expect(f.lines.map((l) => [l.date, l.description, l.amount])).toEqual([
+      ["2026-12-05", "Pagamento via conta", 300], ["2026-12-10", "Pagamento via conta", 40], ["2026-12-10", "SERVIDOR NUVEM", -100],
+      ["2026-12-12", "Pagamento via conta", 10], ["2026-12-11", "PADARIA SOL", -95], ["2026-12-10", "Repasse de IOF", -5]]);
+    expect(checkInvoice(f)).toEqual({ status: "ok" });
+    expect(paidAhead(f)).toBe(50);
+    expect(paidAhead({ ...f, total: 200 })).toBe(0);
+  });
+
+  it("fatura quitada em partes usa o dia do último pagamento", () => {
+    const l = (date: string, description: string, amount: number) => ({ date, description, amount });
+    const f = { total: 0, totals: [], lines: [l("2026-12-01", "PAGAMENTO", 70), l("2026-12-02", "LOJA", -100), l("2026-12-03", "PAGAMENTO", 30), l("2026-12-20", "PAGAMENTO", 70)] };
+    expect(settledInvoice(f)).toEqual({ on: "2026-12-20" });
+    expect(settledInvoice({ ...f, lines: f.lines.slice(0, 3) })).toEqual({ on: "2026-12-03" });
+    expect(settledInvoice({ ...f, lines: f.lines.slice(1, 3) })).toEqual({ on: undefined });
   });
 
   it("datas por extenso, R$ separado e fechamento informado", () => {

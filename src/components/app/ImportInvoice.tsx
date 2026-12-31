@@ -11,7 +11,7 @@ import { calculateCardInvoices, cardLimitUsage, invoiceDueDate, monthIndexOf, mo
 import type { Category, CreditCard, FinanceData, StoredLine } from "@/lib/finance/types";
 import { dateBR, money } from "@/lib/format";
 import { answered, classifyInvoice, invoiceMonthOf, toPayload, twinInvoice, type ReviewRow } from "@/lib/statement/classify";
-import { cardOfInvoice, checkInvoice, invoiceSum, settledInvoice, suggestedCardName, type InvoiceFile } from "@/lib/statement/invoice";
+import { cardOfInvoice, checkInvoice, invoiceSum, paidAhead, settledInvoice, suggestedCardName, type InvoiceFile } from "@/lib/statement/invoice";
 import { normalize } from "@/lib/statement/parse";
 
 export type InvoiceDone = { id: string; card: string; month: string; due: string; total: number; paid: boolean };
@@ -80,6 +80,7 @@ function Review({ file, card, cards, categories, data, stored, picker, onBack, o
   const carried = card && month ? calculateCardInvoices([card], data.transactions, data.commitments, undefined, data.cardPayments).find((i) => i.month === month)?.carried ?? 0 : 0;
   const check = useMemo(() => checkInvoice(file, carried), [file, carried]);
   const twin = cards.find((c) => c.id === twinInvoice(file.lines, stored, card?.id ?? null));
+  const ahead = paidAhead(file);
   const total = settled || file.total == null ? invoiceSum(file.lines) : file.total;
 
   const choiceOf = (r: ReviewRow) => (r.key in choices ? choices[r.key]! : rejected.has(r.key) ? r.fallback : r.choice);
@@ -116,7 +117,7 @@ function Review({ file, card, cards, categories, data, stored, picker, onBack, o
     if (!month || !due) return;
     saveInvoice.mutate({
       card: card ? { id: card.id, closing_day: closingDay, due_day: dueDay } : { name: name.trim(), credit_limit: limit ?? 0, closing_day: closingDay, due_day: dueDay },
-      month, due, paidOn: askPaid && paid === "sim" ? paidOn : null, paidAmount, lines: chosen.map((r) => toPayload(r, all[r.key]!)),
+      month, due, paidOn: askPaid && paid === "sim" ? paidOn : null, paidAmount: (paidAmount ?? 0) + ahead, lines: chosen.map((r) => toPayload(r, all[r.key]!)),
     }, { onSuccess: (id) => onDone({ id, card: card?.id ?? "", month, due: typedDue, total, paid: alreadyPaid || (askPaid && paid === "sim") }) });
   }
 
@@ -129,6 +130,7 @@ function Review({ file, card, cards, categories, data, stored, picker, onBack, o
       {settled && <p className="mt-3 text-sm text-muted-foreground"><span className="text-good">✓</span> O total a pagar está zerado porque a fatura já foi paga. Vou registrar as compras do mesmo jeito.</p>}
       {check.status === "none" && <p className="mt-3 text-sm text-muted-foreground">{settled ? "As" : "O arquivo não traz o total da fatura. As"} compras lidas somam {money(total)}: compare com o app do banco antes de gravar.</p>}
       {check.status === "mismatch" && <p className="ask mt-4" role="alert"><strong>! A leitura não fecha com o total da fatura.</strong> A fatura mostra {money(invoiceSum(file.lines) + check.difference)} e as compras lidas somam {money(invoiceSum(file.lines))}. Alguma compra pode ter ficado de fora ou sido lida errada, ou há saldo do mês anterior. Compare a lista com a fatura antes de gravar.</p>}
+      {ahead > 0 && <p className="mt-3 text-sm text-muted-foreground">As compras somam {money(total + ahead)}. Você já tinha pago {money(ahead)} antes do fechamento, por isso o banco cobra {money(total)}.</p>}
       {twin && <p className="ask mt-4" role="alert"><strong>! Estas compras já estão no {twin.name}.</strong> Confira se você enviou o arquivo certo. Se gravar, elas contam duas vezes.</p>}
       {picker}
 

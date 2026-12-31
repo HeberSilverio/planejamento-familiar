@@ -54,6 +54,8 @@ export interface ClassifyContext {
   transfers: { id: string; from_account_id: string | null; to_account_id: string | null; amount: number | string; date: string }[];
   invoices: CardInvoice[];
   stored: StoredLine[];
+  /** Nome de quem usa: Pix entre as próprias contas não é renda. */
+  holder?: string | undefined;
 }
 
 const n = (v: unknown) => Number(v ?? 0) || 0;
@@ -148,6 +150,9 @@ function nameMatches(label: string, description: string): boolean {
   return SYNONYMS.some(([mine, theirs]) => mine.test(name) && theirs.test(d));
 }
 
+/** Entra no saldo da conta, mas não soma na receita. */
+export const NOT_INCOME: Choice = { do: "linked", income: null };
+
 export function classifyStatement(lines: StatementLine[], ctx: ClassifyContext): { rows: ReviewRow[]; duplicates: StatementLine[] } {
   const { account, categories, data, stored } = ctx;
   const cats = categories.filter((c) => c.kind === "expense" && !isVague(c.name));
@@ -170,6 +175,8 @@ export function classifyStatement(lines: StatementLine[], ctx: ClassifyContext):
     s.card_invoice_id && `c:${s.card_invoice_id}`,
     s.income_id && `i:${s.income_id}:${s.date.slice(0, 7)}`,
   ].filter((x): x is string => !!x)));
+  const mine = normalize(ctx.holder ?? "").split(/[^A-Z]+/).filter((w) => w.length > 2);
+  const ownPix = (d: string) => mine.length > 1 && /^(PIX|TED|DOC|TRANSF|TBI)/.test(d) && mine.slice(0, 2).every((w) => d.split(/[^A-Z]+/).includes(w));
   const claim = (k: string) => { used.add(k); return true; };
 
   const guess = (description: string, key: string) => guessCategory(description, key, cats, learned);
@@ -237,6 +244,14 @@ export function classifyStatement(lines: StatementLine[], ctx: ClassifyContext):
         rows.push({ ...row, group: "ask", choice: null, question: { text: "Faz parte de uma renda que você já cadastrou?", options: [
           ...sources.map((s) => ({ label: `Sim, ${s.name}`, choice: { do: "linked", income: s.id } as Choice })),
           { label: "Não, é dinheiro a mais", choice: { do: "income" } },
+        ] } });
+        return;
+      }
+      if (ownPix(d)) {
+        rows.push({ ...row, group: "ask", choice: null, question: { text: "Este dinheiro veio de você mesmo. De onde?", options: [
+          ...others.map((a) => ({ label: `Veio de ${a.name}`, choice: { do: "account", id: a.id } as Choice })),
+          { label: "De outra conta minha, fora do Discovery", choice: NOT_INCOME },
+          { label: "É renda nova", choice: { do: "income" } },
         ] } });
         return;
       }

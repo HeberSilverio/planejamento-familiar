@@ -32,13 +32,13 @@ export function parseInstallment(description: string): InvoiceLine["installment"
 }
 const withoutInstallment = (d: string) => d.replace(/[\s\-–(]*(?:parc(?:ela)?\.?\s*)?\d{1,2}\s?(?:\/|\sde\s)\s?\d{1,2}\)?$/i, "").trim();
 
-type Raw = { date: string; description: string; amount: number; plus?: boolean };
+type Raw = { date: string; description: string; amount: number; plus?: boolean; x?: number };
 
 /** Cada banco usa um sinal: a maioria das linhas, fora pagamentos, é compra. */
 function finish(raw: Raw[], extra: Omit<InvoiceFile, "lines">): InvoiceFile {
   const bought = raw.filter((l) => !PAYMENT.test(normalize(l.description)));
   const flip = bought.filter((l) => l.amount < 0).length > bought.length / 2;
-  const lines = raw.map(({ plus, ...l }): InvoiceLine => {
+  const lines = raw.map(({ plus, x: _x, ...l }): InvoiceLine => {
     const installment = parseInstallment(l.description);
     const amount = flip ? l.amount : plus ? Math.abs(l.amount) : -l.amount;
     return { date: l.date, description: (installment && withoutInstallment(l.description)) || l.description, amount: cents(amount), installment };
@@ -119,8 +119,11 @@ export function parseInvoicePdf(rows: Cell[][], today: string): InvoiceFile {
   const ref = due ?? today;
   const raw: Raw[] = [];
   let sections: { x: number; future: boolean }[] = [];
+  const opens = (w: Cell[], i: number) => i === 0 || w[i]!.x - w[i - 1]!.right >= GAP;
+  // Onde começa cada coluna de compras. Um valor depois do começo da próxima coluna é de outra compra.
+  const columns = pages.flatMap((w) => w.flatMap((c, i) => (opens(w, i) && (normalize(c.text) === "DATA" || dateAt(w, i)) ? [c.x] : [])));
   for (const w of pages) {
-    const starts = (i: number) => i === 0 || w[i]!.x - w[i - 1]!.right >= GAP;
+    const starts = (i: number) => opens(w, i);
     w.forEach((c, i) => {
       if (!starts(i)) return;
       const t = tail(w, i);
@@ -131,6 +134,14 @@ export function parseInvoicePdf(rows: Cell[][], today: string): InvoiceFile {
     while (i < w.length) {
       const found = (starts(i) || i === 0) ? dateAt(w, i) : null;
       const isAmount = (k: number) => k < w.length && (AMOUNT.test(w[k]!.text) || /^([+\-−–]|[+\-−–]?R\$)$/.test(w[k]!.text) && k + 1 < w.length && (AMOUNT.test(w[k + 1]!.text) || /^R\$$/.test(w[k + 1]!.text)));
+      // O IOF das compras em outra moeda vem numa linha sem data.
+      if (!found && starts(i) && /^REPASSE DE IOF/.test(tail(w, i))) {
+        const at = w.findIndex((c, j) => j > i && AMOUNT.test(c.text));
+        const last = raw.filter((l) => Math.abs((l.x ?? 0) - w[i]!.x) < 60).at(-1);
+        if (at > 0 && parseAmount(w[at]!.text)) raw.push({ date: last?.date ?? ref, description: "Repasse de IOF", amount: parseAmount(w[at]!.text)!, x: w[i]!.x });
+        i = at > 0 ? at + 1 : i + 1;
+        continue;
+      }
       if (!found) { i++; continue; }
       const x = w[i]!.x;
       let k = i + found.length;
@@ -146,6 +157,7 @@ export function parseInvoicePdf(rows: Cell[][], today: string): InvoiceFile {
       let sign = "";
       let amount: number | null = null;
       while (k < w.length && isAmount(k)) {
+        if (amount != null && starts(k) && columns.some((c) => c > w[k - 1]!.right && c <= w[k]!.x)) break;
         if (AMOUNT.test(w[k]!.text)) { amount = parseAmount(w[k]!.text); if (/^\+/.test(w[k]!.text)) sign = "+"; if (sign === "-") amount = -Math.abs(amount!);
           if (/^[-−–]$/.test(w[k + 1]?.text ?? "") && !AMOUNT.test(w[k + 2]?.text ?? "")) { amount = -Math.abs(amount!); k++; }
         } else if (/^[+\-−–]/.test(w[k]!.text)) sign = w[k]!.text[0] === "+" ? "+" : "-";
@@ -156,7 +168,7 @@ export function parseInvoicePdf(rows: Cell[][], today: string): InvoiceFile {
       const name = normalize(description);
       const date = parseDate(found.text, ref);
       if (!amount || !date || section?.future || !/[A-Z]/.test(name) || NOISE.test(name)) continue;
-      raw.push({ date, description, amount, plus: sign === "+" });
+      raw.push({ date, description, amount, plus: sign === "+", x });
     }
   }
   return finish(raw, { due, total: main[0], totals, limit, closingDay, bank, last4 });
@@ -172,7 +184,19 @@ export function settledInvoice(f: InvoiceFile): { on?: string | undefined } | nu
   const sum = invoiceSum(f.lines);
   if (f.total == null || f.total >= 0.01 || sum <= 0) return null;
   const payments = f.lines.filter((l) => l.amount > 0 && PAYMENT.test(normalize(l.description)));
-  return { on: payments.find((l) => Math.abs(l.amount - sum) < 0.01)?.date };
+  const whole = payments.find((l) => Math.abs(l.amount - sum) < 0.01);
+  if (whole) return { on: whole.date };
+  // Paga em partes: vale o dia do último pagamento, se juntos eles cobrem a fatura.
+  const parts = [...payments].sort((a, b) => a.date.localeCompare(b.date));
+  for (let left = sum, i = parts.length - 1; i >= 0 && left > 0; i--) { left = cents(left - parts[i]!.amount); if (left === 0) return { on: parts.at(-1)!.date }; }
+  return { on: undefined };
+}
+
+/** Pago antes do fechamento: o banco já desconta do total a pagar, mas as compras continuam valendo inteiras. */
+export function paidAhead(f: InvoiceFile): number {
+  const sum = invoiceSum(f.lines);
+  if (f.total == null || f.total < 0.01 || !f.totals.some((t) => Math.abs(t - sum) < 0.01)) return 0;
+  return Math.max(0, cents(sum - f.total));
 }
 
 /** Cartão cujo nome traz o final impresso na fatura. Dois do mesmo banco só se distinguem assim. */

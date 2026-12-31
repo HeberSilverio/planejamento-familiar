@@ -166,7 +166,7 @@ export function parsePdfRows(rows: Cell[][], today: string): Statement {
   const full = rows.flatMap((r) => r.map((c) => c.text).join(" ").match(/\b\d{2}\/\d{2}\/\d{4}\b/g) ?? []).map((d) => parseDate(d, today)!).filter((d) => d && d <= today).sort();
   const ref = full.at(-1) ?? today;
   const lines: StatementLine[] = [];
-  const marks: (Checkpoint & { label: string })[] = [];
+  const marks: (Checkpoint & { label: string; at: number })[] = [];
   let opening: number | undefined;
   let columns: Column[] = [];
   let current: string | null = null;
@@ -213,12 +213,16 @@ export function parsePdfRows(rows: Cell[][], today: string): Statement {
     const body = words.slice(start, end);
     const description = body.map((w) => w.text).join(" ").trim();
     const name = normalize(description);
+    const nearest = (a: { x: number; right: number }, cols: Column[]) =>
+      [...cols].sort((p, q) => Math.min(Math.abs(p.right - a.right), Math.abs(p.x - a.x)) - Math.min(Math.abs(q.right - a.right), Math.abs(q.x - a.x)))[0];
+    // Linha só com a data e o saldo do dia.
+    if (dated && !name && amounts.length === 1 && nearest(amounts[0]!, columns)?.kind === "balance") marks.push({ date: current!, balance: amounts[0]!.value, label: "DIA", at: lines.length });
     if (!current || !name) continue;
 
     if (/^SALDOS?\b/.test(name)) {
       const balance = amounts.at(-1)!.value;
       if (/ANTERIOR|INICIAL/.test(name)) opening ??= balance;
-      else if (!/APLIC|BLOQ|PROVIS|LIMITE/.test(name)) marks.push({ date: current, balance, label: name });
+      else if (!/APLIC|BLOQ|PROVIS|LIMITE/.test(name)) marks.push({ date: current, balance, label: name, at: lines.length });
       continue;
     }
     if (NOISE.test(name)) continue;
@@ -226,8 +230,6 @@ export function parsePdfRows(rows: Cell[][], today: string): Statement {
     if (dated) descX ??= body[0]!.x;
     else if (descX == null || Math.abs(body[0]!.x - descX) > 6) continue;
 
-    const nearest = (a: { x: number; right: number }, cols: Column[]) =>
-      [...cols].sort((p, q) => Math.min(Math.abs(p.right - a.right), Math.abs(p.x - a.x)) - Math.min(Math.abs(q.right - a.right), Math.abs(q.x - a.x)))[0];
     let first = amounts[0]!;
     const split = columns.filter((c) => c.kind === "in" || c.kind === "out");
     let value = first.value;
@@ -236,7 +238,7 @@ export function parsePdfRows(rows: Cell[][], today: string): Statement {
       value = nearest(first, split)?.kind === "out" ? -Math.abs(first.value) : Math.abs(first.value);
     }
     if (value) lines.push({ date: current, amount: value, description });
-    if (amounts.length > 1 && split.length !== 2) marks.push({ date: current, balance: amounts.at(-1)!.value, label: "LINHA" });
+    if (amounts.length > 1 && split.length !== 2) marks.push({ date: current, balance: amounts.at(-1)!.value, label: "LINHA", at: lines.length });
   }
 
   // Cada banco usa um rótulo de saldo; misturar rótulos daria conferência errada.
@@ -245,8 +247,34 @@ export function parsePdfRows(rows: Cell[][], today: string): Statement {
   const label = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
   const descending = lines.length > 1 && lines[0]!.date > lines.at(-1)!.date;
   const byDay = new Map<string, number>();
-  for (const m of marks.filter((x) => x.label === label)) if (!descending || !byDay.has(m.date)) byDay.set(m.date, m.balance);
-  return { lines, opening, balances: [...byDay].map(([date, balance]) => ({ date, balance })).sort((a, b) => a.date.localeCompare(b.date)) };
+  const used = marks.filter((x) => x.label === label);
+  if (label === "DIA" && lines.length) {
+    // O saldo na ponta mais antiga da lista, antes de qualquer movimento, é o de abertura.
+    const edge = descending ? used.at(-1)! : used[0]!;
+    if (edge.at === (descending ? lines.length : 0)) { opening ??= edge.balance; used.splice(used.indexOf(edge), 1); }
+  }
+  for (const m of used) if (!descending || !byDay.has(m.date)) byDay.set(m.date, m.balance);
+  const balances = [...byDay].map(([date, balance]) => ({ date, balance })).sort((a, b) => a.date.localeCompare(b.date));
+  const read: Statement = { lines, opening, balances };
+  return label === "DIA" ? signed(read) : read;
+}
+
+/** O saldo do dia negativo pode vir só em vermelho, sem o sinal: os movimentos mostram qual é. */
+function signed(s: Statement): Statement {
+  const points = [...(s.opening != null ? [{ date: "", balance: s.opening }] : []), ...s.balances];
+  const first = points[0];
+  if (!first || points.length < 2) return s;
+  for (const start of [first.balance, -first.balance]) {
+    const out = [{ ...first, balance: start }];
+    for (const b of points.slice(1)) {
+      const a = out.at(-1)!;
+      const now = cents(a.balance + s.lines.filter((l) => l.date > a.date && l.date <= b.date).reduce((sum, l) => sum + l.amount, 0));
+      if (Math.abs(now) !== Math.abs(b.balance)) break;
+      out.push({ ...b, balance: now });
+    }
+    if (out.length === points.length) return s.opening != null ? { ...s, opening: start, balances: out.slice(1) } : { ...s, balances: out };
+  }
+  return s;
 }
 
 /** Confere se os movimentos explicam a diferença entre os saldos informados pelo banco. */
