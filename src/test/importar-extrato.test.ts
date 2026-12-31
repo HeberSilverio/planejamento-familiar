@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkStatement, parseAmount, parseCsv, parseDate, parseOfx, parsePdfRows, type Cell } from "@/lib/statement/parse";
-import { classifyStatement, merchantKey, prettyTitle, summarizeReview, toPayload, type ClassifyContext } from "@/lib/statement/classify";
+import { answered, classifyStatement, merchantKey, prettyTitle, summarizeReview, toPayload, type ClassifyContext } from "@/lib/statement/classify";
 import { calculateAccountBalances, calculateMonthlyBalance, invoicePaymentsForBalance, monthIndexOf, statementMovements } from "@/lib/finance/engine";
 
 const TODAY = "2026-12-30";
@@ -100,7 +100,7 @@ describe("separação do extrato", () => {
   });
 
   it("valor muito diferente do cadastro não é tratado como a conta fixa", () => {
-    expect(run([l("12-15", "ENEL", -900)]).rows[0]!.group).toBe("out");
+    expect(run([l("12-15", "ENEL", -900)]).rows[0]).toMatchObject({ group: "ask", question: { suggest: "Contas da casa" } });
   });
 
   it("salário em duas partes pergunta em vez de somar de novo", () => {
@@ -149,6 +149,17 @@ describe("separação do extrato", () => {
     expect(prettyTitle("PIX TRANSF CARLA M")).toBe("Pix Carla M");
     const r = run([l("12-15", "ENEL", -214.37)]).rows[0]!;
     expect(toPayload(r, r.choice!)).toMatchObject({ action: "payment", source_type: "recurring", ref: "luz", month_key: "2026-12", amount: -214.37 });
+  });
+});
+
+describe("gasto sem categoria", () => {
+  it("sempre pergunta, e nunca usa Outros", () => {
+    const categories = [{ id: "out", name: "Outros", kind: "expense" }, { id: "mer", name: "Supermercado", kind: "expense" }];
+    const { rows } = run([l("12-26", "CONTABIL SILVA ME", -350), l("12-27", "TAR PACOTE MENSAL", -30), l("12-28", "PET CENTER 044", -96.5), l("12-28", "MERCADOLIVRE*LOJA", -20)], { categories,
+      stored: [{ account_id: "itau", date: "2026-11-26", amount: -350, position: 1, merchant_key: merchantKey("CONTABIL SILVA ME"), transaction_id: "t0" }],
+      data: { transactions: [{ id: "t0", description: "x", amount: 350, kind: "expense", date: "2026-11-26", category_id: "out", account_id: "itau" }] } });
+    expect(rows.map((r) => [r.group, r.question?.suggest])).toEqual([["ask", undefined], ["ask", "Impostos e tarifas"], ["ask", "Pets"], ["ask", undefined]]);
+    expect(rows.every((r) => !answered(r.fallback))).toBe(true);
   });
 });
 

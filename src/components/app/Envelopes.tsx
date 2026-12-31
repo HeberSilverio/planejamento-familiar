@@ -105,7 +105,7 @@ export function EnvelopeList({ month, compact = false }: { month: MonthResult; c
         {shown.map((e) => (
           <div key={e.categoryId ?? "none"} className="text-sm">
             <div className="flex justify-between gap-2">
-              <span className="font-semibold truncate">{e.name} <span className="font-mono text-xs text-muted-foreground">{e.pct}%</span></span>
+              <span className="font-semibold truncate">{e.name} <span className="font-mono text-xs text-muted-foreground">{Math.round(e.pct)}%</span></span>
               <span className={cn("text-xs font-semibold", e.status === "estourado" ? "text-destructive" : e.status === "acabando" ? "text-warn" : "text-muted-foreground")}>{label[e.status]}</span>
             </div>
             <ProgressBar value={e.usedPct} tone={tone(e)} className="mt-1" />
@@ -132,7 +132,7 @@ export function EnvelopeConfig({ month }: { month: MonthResult }) {
   const cats = useEnvelopeCategories().filter((c) => c.kind === "expense");
   const { update } = useTableMutations("categories");
   const [draft, setDraft] = useState<Record<string, string>>({});
-  const val = (c: EnvelopeCategory) => draft[c.id] ?? String(Number(c.envelope_pct ?? 0));
+  const val = (c: EnvelopeCategory) => draft[c.id] ?? String(Math.round(Number(c.envelope_pct ?? 0) * 10) / 10);
   const total = cats.reduce((s, c) => s + (Number(val(c)) || 0), 0);
   const save = async () => {
     if (total > 100) {
@@ -152,8 +152,8 @@ export function EnvelopeConfig({ month }: { month: MonthResult }) {
           <div key={c.id}>
             <div className="mb-1.5 flex items-center justify-between gap-3 text-sm">
               <label htmlFor={`env-${c.id}`} className="truncate">{c.name}</label>
-              <span className="flex items-center gap-2"><span className="text-muted-foreground">{money((month.income * (Number(val(c)) || 0)) / 100)}</span>
-                <Input type="number" min={0} max={100} step="0.5" aria-label={`Percentual de ${c.name}`} className="h-8 w-20" value={val(c)} onChange={(e) => setDraft({ ...draft, [c.id]: e.target.value })} />%</span>
+              <span className="flex items-center gap-2"><span className="text-muted-foreground">{money((month.income * (draft[c.id] === undefined ? Number(c.envelope_pct ?? 0) : Number(draft[c.id]) || 0)) / 100)}</span>
+                <Input type="number" min={0} max={100} step="0.1" aria-label={`Percentual de ${c.name}`} className="h-8 w-20" value={val(c)} onChange={(e) => setDraft({ ...draft, [c.id]: e.target.value })} />%</span>
             </div>
             <input id={`env-${c.id}`} type="range" min={0} max={100} step={1} value={Number(val(c)) || 0} onChange={(e) => setDraft({ ...draft, [c.id]: e.target.value })} />
           </div>

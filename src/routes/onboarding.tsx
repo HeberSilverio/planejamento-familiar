@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MoneyInput } from "@/components/app/MoneyInput";
+import { EnvelopeStep } from "@/components/app/EnvelopeStep";
 import { NewCategory } from "@/components/app/NewCategory";
 import { Orbit } from "@/components/app/Orbit";
 import { Chips } from "@/components/app/Segmented";
@@ -20,7 +21,7 @@ import { calculateAccountBalances, calculateMonthlyBalance, currentMonthIndex, m
 import type { Account, Category, CreditCard, Income, Member, Recurring, Settings } from "@/lib/finance/types";
 import { money } from "@/lib/format";
 import { formatCpf, formatPhone, isValidCpf, onlyDigits } from "@/lib/masks";
-import { FIXED_SUGGESTIONS, SETUP_STEPS, firstStep } from "@/lib/setup";
+import { CATALOG, FIXED_SUGGESTIONS, isVague, SETUP_STEPS, firstStep } from "@/lib/setup";
 
 export const Route = createFileRoute("/onboarding")({
   ssr: false,
@@ -82,7 +83,8 @@ function GuidePage() {
         {step === 2 && <IncomeStep {...nav} />}
         {step === 3 && <AccountsStep {...nav} />}
         {step === 4 && <ExpensesStep userId={userId} {...nav} />}
-        {step === 5 && <LaunchStep back={nav.back} finish={finish} />}
+        {step === 5 && <EnvelopesStep userId={userId} {...nav} />}
+        {step === 6 && <LaunchStep back={nav.back} finish={finish} />}
       </div>
     </main>
   );
@@ -169,7 +171,7 @@ function ProfileStep({ userId, email, profile, settings, next }: { userId: strin
   });
   return (
     <>
-      <Intro title="Vamos conhecer você">Em poucos minutos o Discovery mostra para onde vai o seu dinheiro. São cinco etapas curtas, e cada uma fica salva.</Intro>
+      <Intro title="Vamos conhecer você">Em poucos minutos o Discovery mostra para onde vai o seu dinheiro. São seis etapas curtas, e cada uma fica salva.</Intro>
       <div className="max-w-md space-y-5">
         <Field id="name" label="Nome completo"><Input id="name" className="h-11" value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field id="family" label="Nome da família"><Input id="family" className="h-11" placeholder="Ex.: Família Silva" value={family} onChange={(e) => setFamily(e.target.value)} /></Field>
@@ -322,6 +324,9 @@ function AccountsStep({ back, next }: Nav) {
   );
 }
 
+/** Marca uma categoria do catálogo que ainda não foi criada. */
+const ADD = "nova:";
+
 function ExpensesStep({ userId, back, next }: Nav & { userId: string }) {
   const { data } = useFinance();
   const recurring = useTable<Recurring>("recurring_transactions").data ?? [];
@@ -337,10 +342,15 @@ function ExpensesStep({ userId, back, next }: Nav & { userId: string }) {
   const passed = !!day && Number(day) <= Number(today.slice(8, 10));
   const paid = paidChoice ?? "sim";
   const others = data.commitments.length + data.debts.length;
-  const categories = (useTable<Category>("categories").data ?? []).filter((c) => c.kind === "expense");
+  const categories = (useTable<Category>("categories").data ?? []).filter((c) => c.kind === "expense" && !isVague(c.name));
+  const newCategory = useTableMutations("categories");
+  const [showAll, setShowAll] = useState(false);
   const [pickedCategory, setCategory] = useState("");
   const suggested = FIXED_SUGGESTIONS.find((s) => s.name === name.trim())?.category;
-  const category = pickedCategory || (categories.find((c) => c.name === suggested)?.id ?? "");
+  const category = pickedCategory || (categories.find((c) => c.name === suggested)?.id ?? (suggested ? `${ADD}${suggested}` : ""));
+  // Categorias do catálogo que a família ainda não tem: são criadas só se escolhidas.
+  const extra = CATALOG.filter((k) => !categories.some((c) => c.name === k.name));
+  const extraShown = extra.filter((k) => showAll || `${ADD}${k.name}` === category);
   const qc = useQueryClient();
   // As categorias iniciais precisam existir antes de a pessoa escolher ou criar outra.
   useEffect(() => {
@@ -356,9 +366,10 @@ function ExpensesStep({ userId, back, next }: Nav & { userId: string }) {
       if (problem) return problem;
       if (!category) return "Escolha a categoria, ou crie uma nova.";
       const mi = currentMonthIndex();
+      const categoryId = category.startsWith(ADD) ? ((await newCategory.insert.mutateAsync({ name: category.slice(ADD.length), kind: "expense" })) as { id: string }).id : category;
       const row = (await insert.mutateAsync({
         name: name.trim(), amount, kind: "expense", day_of_month: Number(day), start_date: monthIndexToDate(mi),
-        category_id: category,
+        category_id: categoryId,
       })) as { id: string };
       // Limpa antes de marcar como paga: se a marcação falhar, repetir não duplica a despesa.
       const wasPaid = passed && paid === "sim";
@@ -389,8 +400,8 @@ function ExpensesStep({ userId, back, next }: Nav & { userId: string }) {
         <div className="space-y-2"><Label>Escolha uma</Label><Chips clearable label="Sugestões" options={options} value={name} onChange={setName} /></div>
         <Field id="e-name" label="Ou digite o nome"><Input id="e-name" className="h-11 max-w-md" value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <div className="space-y-2"><Label>Categoria</Label>
-          <Chips label="Categoria" options={categories.map((c) => ({ value: c.id, label: c.name }))} value={category} onChange={setCategory} />
-          <NewCategory onCreated={setCategory} /></div>
+          <Chips label="Categoria" options={[...categories.map((c) => ({ value: c.id, label: c.name })), ...extraShown.map((k) => ({ value: `${ADD}${k.name}`, label: k.name }))]} value={category} onChange={setCategory} />
+          <div className="flex flex-wrap items-center gap-2">{extraShown.length < extra.length && <button type="button" className="chip press" onClick={() => setShowAll(true)}>Ver mais categorias</button>}<NewCategory onCreated={setCategory} /></div></div>
         <Field id="e-amount" label="Valor em reais" hint="Se varia, como a conta de luz, use a média."><MoneyInput big id="e-amount" value={amount} onChange={setAmount} /></Field>
         <Field id="e-day" label="Dia do vencimento"><DayInput id="e-day" value={day} onChange={setDay} /></Field>
         {passed && <div className="space-y-2"><Label>A deste mês já foi paga?</Label><Chips label="Já foi paga" options={[{ value: "sim", label: "Sim" }, { value: "nao", label: "Ainda não" }]} value={paid} onChange={setPaid} /></div>}
@@ -399,6 +410,23 @@ function ExpensesStep({ userId, back, next }: Nav & { userId: string }) {
       <Footer step={step} back={back} extra={rows.length === 0 && others === 0 && <Button type="button" variant="ghost" disabled={skipping} onClick={skip}>Não tenho despesa fixa</Button>} />
     </>
   );
+}
+
+function EnvelopesStep({ userId, back, next }: Nav & { userId: string }) {
+  const { data, isLoading } = useFinance();
+  const categories = useTable<Category>("categories");
+  const qc = useQueryClient();
+  const [ready, setReady] = useState(false);
+  // Quem chega direto a esta etapa pode ainda não ter as categorias essenciais.
+  useEffect(() => {
+    ensureCategories().then(() => qc.invalidateQueries({ queryKey: ["categories"] })).then(() => setReady(true), (e: Error) => toast.error("Não foi possível carregar as categorias", { description: e.message }));
+  }, [qc]);
+  if (isLoading || !ready || !categories.data) return <Empty>Carregando…</Empty>;
+  return <EnvelopeStep data={data} categories={categories.data} back={back} next={async () => {
+    const profile = await fetchProfile(userId);
+    await saveProfile(userId, { custom_fields: { ...customFields(profile), envelopes_definidos: true } });
+    next();
+  }} />;
 }
 
 function LaunchStep({ back, finish }: { back: () => void; finish: () => Promise<void> }) {

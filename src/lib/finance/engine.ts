@@ -164,6 +164,8 @@ export function calculateFutureCommitments(data: FinanceData, mi: number): Month
     if (num < 1) continue;
     const isInstallment = c.kind === "installment" && c.installments_total != null;
     const total = c.installments_total ?? 1;
+    // Parcelas pagas antes de o app acompanhar a compra.
+    const before = (c.first_installment ?? 1) - 1;
     if (isInstallment && num > total) continue;
     const goal = !!c.counts_toward_goal;
     items.push({
@@ -171,7 +173,7 @@ export function calculateFutureCommitments(data: FinanceData, mi: number): Month
       amount: n(c.installment_amount),
       group: goal ? "investment" : "expense",
       source: "commitment",
-      note: isInstallment ? `${num}/${total}` : "recorrente",
+      note: isInstallment ? `${num + before}/${total + before}` : "recorrente",
       isLast: isInstallment && num === total,
       recurring: !isInstallment,
       refId: c.id,
@@ -218,7 +220,7 @@ function applyCardStatus(data: FinanceData, mi: number, items: MonthItem[]) {
     const card = data.cards?.find((c) => c.id === it.cardId);
     if (!card?.closing_day || !card.due_day) continue;
     const month = it.source === "transaction"
-      ? invoiceMonthFor(it.dueDate!, card.closing_day)
+      ? it.invoiceMonth ?? invoiceMonthFor(it.dueDate!, card.closing_day)
       // Parcela/assinatura: a fatura vence no próprio mês da ocorrência.
       : monthKey(mi + (card.due_day > card.closing_day ? 0 : -1));
     const paidOn = data.cardPayments?.find(
@@ -285,6 +287,7 @@ export function calculateMonthlyBalance(
       categoryId: t.category_id,
       front: t.front,
       cardId: t.credit_card_id,
+      invoiceMonth: t.invoice_month,
       day: Number(t.date.slice(8, 10)),
       ...(isIncome ? {} : {
         dueDate: t.date, paid: !!t.paid, payType: "transaction" as const,
@@ -875,8 +878,9 @@ export function calculateCardInvoices(
     };
 
     for (const t of transactions) {
-      if (t.credit_card_id !== card.id || t.kind !== "expense") continue;
-      add(invoiceMonthFor(t.date, closingDay), Number(t.amount));
+      if (t.credit_card_id !== card.id) continue;
+      // Entrada no cartão é estorno ou crédito: abate da fatura.
+      add(t.invoice_month ?? invoiceMonthFor(t.date, closingDay), t.kind === "expense" ? Number(t.amount) : -Number(t.amount));
     }
 
     // Vencimento depois do fechamento: a fatura fecha no mês do vencimento; senão, no mês anterior.
@@ -911,9 +915,9 @@ export function invoicePaymentsForBalance(
 
 /** Linhas do extrato que não viraram lançamento (salário, contas fixas) também mudam o saldo da conta. */
 export function statementMovements(
-  lines: { action: string; account_id: string; date: string; amount: number | string }[],
+  lines: { action: string; account_id: string | null; date: string; amount: number | string }[],
 ): { account_id: string; date: string; amount: number }[] {
-  return lines.filter((l) => l.action === "linked" || l.action === "payment").map((l) => ({ account_id: l.account_id, date: l.date, amount: -Number(l.amount) }));
+  return lines.flatMap((l) => (l.account_id && (l.action === "linked" || l.action === "payment") ? [{ account_id: l.account_id, date: l.date, amount: -Number(l.amount) }] : []));
 }
 
 // ---------- Missão (dashboard) ----------

@@ -68,6 +68,8 @@ export interface MonthItem {
   monthKey?: string | undefined;
   recurring?: boolean | undefined;
   countsTowardGoal?: boolean | undefined;
+  /** Fatura informada pelo banco, quando a compra veio da fatura importada. */
+  invoiceMonth?: string | null | undefined;
   /** Frente do gasto: pessoal, casa, pj ou reembolsavel. */
   front?: string | null | undefined;
   memberId?: string | null | undefined;

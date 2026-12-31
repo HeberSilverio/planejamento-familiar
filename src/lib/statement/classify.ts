@@ -5,6 +5,8 @@
 import { calculateMonthlyBalance, daysBetween, dueDateIn, incomeAmountInMonth, invoiceDueDate, monthIndexOf, monthKey, type CardInvoice } from "@/lib/finance/engine";
 import type { Account, Category, FinanceData, MonthItem, StoredLine } from "@/lib/finance/types";
 import { money } from "@/lib/format";
+import { isVague, type CatalogName } from "@/lib/setup";
+import { PAYMENT, type InvoiceLine } from "./invoice";
 import { normalize, type StatementLine } from "./parse";
 
 /** O que a linha vai virar. */
@@ -16,9 +18,15 @@ export type Choice =
   | { do: "invoice"; card: string; month: string }
   | { do: "linked"; income: string | null }
   | { do: "existing"; id: string }
-  | { do: "existingTransfer"; id: string };
+  | { do: "existingTransfer"; id: string }
+  | { do: "existingInstallment"; id: string }
+  /** Despesa fixa que na verdade é cobrada neste cartão. */
+  | { do: "moveBill"; id: string };
 
-export type Group = "ask" | "known" | "out" | "in" | "skip";
+/** Gasto sem categoria ainda precisa de resposta: nada é gravado como "Outros". */
+export const answered = (c: Choice | null | undefined): c is Choice => !!c && !(c.do === "expense" && !c.category);
+
+export type Group = "ask" | "known" | "parcel" | "out" | "in" | "skip";
 
 export interface ReviewRow {
   key: string;
@@ -33,7 +41,9 @@ export interface ReviewRow {
   /** O que a linha vira se a pessoa disser "Não é isso". */
   fallback: Choice;
   message?: string | undefined;
-  question?: { text: string; options: { label: string; choice: Choice }[] } | undefined;
+  /** `category`: a resposta é uma categoria; `suggest` é um nome que a família ainda não tem. */
+  question?: { text: string; category?: boolean; suggest?: string | undefined; options: { label: string; choice: Choice }[] } | undefined;
+  installment?: InvoiceLine["installment"];
 }
 
 export interface ClassifyContext {
@@ -52,10 +62,12 @@ const br = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
 /** Prefixos que o banco põe antes do nome de quem recebeu. */
 const PREFIX = /^(RSCSS|RSCCS|RSHOP|REDSHOP|PIX QRS|PIX QR CODE|PIX TRANSF(ERENCIA)?|PIX ENVIADO|PIX RECEBIDO|PIX|COMPRA (NO )?(CARTAO|DEBITO)|COMPRA|DEB(ITO)? AUT(OMATICO)?|SISPAG|DA|TED|DOC|TRANSF(ERENCIA)?|PAG(TO|AMENTO)?( DE)?( BOLETO| TITULO| CONTA)?|BOLETO|INT|TBI)\b[\s.\-:]*/;
+/** Intermediários que aparecem antes do nome da loja no cartão. */
+const GATEWAY = /^(MP|PAG|PG|EC|DL|ZP|TON|STONE|SUMUP|PAYPAL|PAGSEGURO|MERCADOPAGO) ?\*\s*/;
 
 export function merchantKey(description: string): string {
   let s = normalize(description).replace(/\b\d{2}\/\d{2}(\/\d{2,4})?\b/g, " ");
-  for (let i = 0; i < 2; i++) s = s.replace(PREFIX, "");
+  for (let i = 0; i < 2; i++) s = s.replace(PREFIX, "").replace(GATEWAY, "");
   s = s.replace(/[^A-Z ]+/g, " ").replace(/\s+/g, " ").trim();
   return s || normalize(description);
 }
@@ -63,23 +75,52 @@ export function merchantKey(description: string): string {
 const LOWER = new Set(["DE", "DA", "DO", "DOS", "DAS", "E"]);
 export function prettyTitle(description: string): string {
   const d = normalize(description);
-  const name = merchantKey(description).split(" ").map((w, i) => (i && LOWER.has(w) ? w.toLowerCase() : w.charAt(0) + w.slice(1).toLowerCase())).join(" ");
+  const name = merchantKey(description).replace(/ COM( BR)?$/, "").split(" ").map((w, i) => (i && LOWER.has(w) ? w.toLowerCase() : w.charAt(0) + w.slice(1).toLowerCase())).join(" ");
   if (/^PIX (TRANSF|ENVIADO|RECEBIDO)/.test(d)) return `Pix ${name}`;
   return name;
 }
 
-const HINTS: [RegExp, string][] = [
-  [/\b(SUPERM|MERC(ADO)?\b|MERCEARIA|HORTI|ATACAD|ASSAI|CARREFOUR|SACOLAO|PADARIA|ACOUGUE|FEIRA|PAO DE ACUCAR|HIPER)/, "Supermercado"],
-  [/\b(POSTO|COMBUST|UBER|99 ?(APP|POP|TAXI|\*)|ESTACION|PEDAGIO|SEM PARAR|METRO|SHELL|IPIRANGA|OFICINA|AUTO ?PECAS|TAXI)/, "Transporte"],
-  [/\b(DROG|FARMAC|HOSPITAL|CLINICA|LABORAT|DENTIST|ODONTO|MEDIC|UNIMED|AMIL)/, "Saúde"],
-  [/\b(PIZZA|RESTAUR|LANCH|IFOOD|BURG|CAFE|CHURRASC|SUSHI|\bBAR\b|SORVET|RAPPI|MC ?DONALD)/, "Restaurantes"],
+/** A ordem importa: o primeiro que combinar vence. */
+const HINTS: [RegExp, CatalogName][] = [
+  [/\b(TAR(IFA)?\b|IOF\b|JUROS|ANUIDADE|PACOTE|ENCARGO|MULTA|IPVA|IPTU|DARF|DETRAN|SEFAZ|LICENCIAMENTO)/, "Impostos e tarifas"],
+  [/\b(PET\b|PETS|PETZ|PETSHOP|PETLOVE|COBASI|VETERIN|RACAO|RACOES)/, "Pets"],
+  [/\b(SUPERM|MERC\b|MERCADO\b(?! ?(LIVRE|PAGO))|MERCADINHO|MERCEARIA|HORTI|ATACAD|ASSAI|CARREFOUR|SACOLAO|PADARIA|PANIFIC|ACOUGUE|FEIRA|PAO DE ACUCAR|HIPER)/, "Supermercado"],
+  [/\b(POSTO|COMBUST|UBER(?! ?EATS)|99 ?(APP|POP|TAXI|\*)|ESTACION|PEDAGIO|SEM PARAR|METRO\b|SHELL|IPIRANGA|OFICINA|AUTO ?PECAS|TAXI)/, "Transporte"],
+  [/\b(DROG|FARMAC|HOSPITAL|CLINICA|LABORAT|DENTIST|ODONTO|MEDIC|UNIMED|AMIL\b)/, "Saúde"],
+  [/\b(PIZZA|RESTAUR|CANTINA|LANCH|IFOOD|IFD\b|UBER ?EATS|BURG|CAFE|CHURRASC|SUSHI|BAR\b|SORVET|RAPPI|MC ?DONALD)/, "Restaurantes"],
   [/\b(NETFLIX|SPOTIFY|DISNEY|HBO|PRIME|YOUTUBE|GLOBOPLAY|APPLE|GOOGLE|ICLOUD|ASSINATURA)/, "Assinaturas"],
-  [/\b(ENEL|CEMIG|CPFL|LIGHT|COPEL|ENERGIA|ELETRO|EQUATORIAL|NEOENERGIA|SABESP|SANEP|COPASA|CEDAE|AGUA|COMGAS|GAS\b|VIVO|CLARO|TIM\b|OI\b|INTERNET|TELEF)/, "Contas da casa"],
+  [/\b(ENEL|CEMIG|CPFL|LIGHT\b|COPEL|ENERGIA|EQUATORIAL|NEOENERGIA|SABESP|SANEP|COPASA|CEDAE|AGUA\b|COMGAS|GAS\b|VIVO|CLARO|TIM\b|OI\b|INTERNET|TELEF)/, "Contas da casa"],
+  [/\b(BRINQ|BABY|BEBE|FRALDA|RI ?HAPPY|KIDS|INFANTIL)/, "Filhos"],
   [/\b(ESCOLA|COLEGIO|FACULD|UNIVERS|CURSO|LIVRARIA|PAPELARIA)/, "Educação"],
   [/\b(CINE|TEATRO|INGRESSO|SHOW|HOTEL|PARQUE|VIAGE|AIRBNB|LATAM|GOL\b|AZUL\b)/, "Lazer"],
-  [/\b(ALUGUEL|IMOBILI|CONDOMIN|IPTU)/, "Moradia"],
-  [/\b(TAR(IFA)?\b|IOF|JUROS|ANUIDADE|PACOTE)/, "Outros"],
+  [/\b(CALCAD|ROUPA|MODAS?\b|RENNER|RIACHUELO|MARISA|ZARA|CENTAURO|NETSHOES|HAVAIAN|BOUTIQUE)/, "Vestuário"],
+  [/\b(SALAO|BARBE|CABEL|ESTETIC|PERFUM|BOTICARIO|SEPHORA|ACADEMIA|SMART ?FIT|MANICURE)/, "Cuidados pessoais"],
+  [/\b(LEROY|MATERIAIS|CONSTRUC|MOVEIS|TOK ?STOK|CASAS BAHIA|FERRAGE|FERRAMENT|LOJA CASA)/, "Casa e manutenção"],
+  [/\b(IGREJA|DIZIMO|DOACAO|FLORICULT|PRESENTE)/, "Presentes e doações"],
+  [/\b(ALUGUEL|IMOBILI|CONDOMIN)/, "Moradia"],
 ];
+
+const unknownText = (suggest: string | undefined) => (suggest ? "Você ainda não tem uma categoria para isso." : "Não reconheci este lugar. O que foi?");
+
+/** Categoria usada da última vez para o mesmo estabelecimento, no extrato ou na fatura. */
+function learnedCategories(stored: StoredLine[], data: FinanceData, cats: Category[]) {
+  const learned = new Map<string, string>();
+  for (const s of [...stored].sort((a, b) => a.date.localeCompare(b.date))) {
+    const used = s.transaction_id ? data.transactions.find((x) => x.id === s.transaction_id && x.kind === "expense")?.category_id
+      : s.commitment_id ? data.commitments.find((x) => x.id === s.commitment_id)?.category_id : null;
+    if (used && cats.some((c) => c.id === used)) learned.set(s.merchant_key, used);
+  }
+  return learned;
+}
+
+function guessCategory(description: string, key: string, cats: Category[], learned: Map<string, string>): { category: string | null; suggest?: string | undefined } {
+  const old = learned.get(key);
+  if (old) return { category: old };
+  const d = normalize(description);
+  const hint = HINTS.find(([re]) => re.test(d))?.[1];
+  const byName = cats.find((c) => normalize(c.name) === normalize(hint ?? "")) ?? cats.find((c) => d.includes(normalize(c.name)));
+  return byName ? { category: byName.id } : { category: null, suggest: hint };
+}
 
 /** Nomes que aparecem no extrato no lugar do nome que a família deu à conta. */
 const SYNONYMS: [RegExp, RegExp][] = [
@@ -109,7 +150,7 @@ function nameMatches(label: string, description: string): boolean {
 
 export function classifyStatement(lines: StatementLine[], ctx: ClassifyContext): { rows: ReviewRow[]; duplicates: StatementLine[] } {
   const { account, categories, data, stored } = ctx;
-  const cats = categories.filter((c) => c.kind === "expense");
+  const cats = categories.filter((c) => c.kind === "expense" && !isVague(c.name));
   const others = ctx.accounts.filter((a) => a.id !== account.id && !a.archived);
   const slot = (l: { date: string; amount: number | string }) => `${l.date}|${n(l.amount).toFixed(2)}`;
 
@@ -120,11 +161,7 @@ export function classifyStatement(lines: StatementLine[], ctx: ClassifyContext):
   const seen = new Map<string, number>();
 
   // Categoria usada da última vez para o mesmo estabelecimento.
-  const learned = new Map<string, string | null>();
-  for (const s of [...stored].sort((a, b) => a.date.localeCompare(b.date))) {
-    const t = s.transaction_id && data.transactions.find((x) => x.id === s.transaction_id);
-    if (t && t.kind === "expense" && t.category_id) learned.set(s.merchant_key, t.category_id);
-  }
+  const learned = learnedCategories(stored, data, cats);
 
   const used = new Set(stored.flatMap((s) => [
     s.transaction_id && `t:${s.transaction_id}`,
@@ -135,12 +172,7 @@ export function classifyStatement(lines: StatementLine[], ctx: ClassifyContext):
   ].filter((x): x is string => !!x)));
   const claim = (k: string) => { used.add(k); return true; };
 
-  const guess = (description: string, key: string): string | null => {
-    if (learned.has(key)) return learned.get(key)!;
-    const d = normalize(description);
-    const hint = HINTS.find(([re]) => re.test(d))?.[1];
-    return (hint && cats.find((c) => normalize(c.name) === normalize(hint))?.id) || cats.find((c) => d.includes(normalize(c.name)))?.id || null;
-  };
+  const guess = (description: string, key: string) => guessCategory(description, key, cats, learned);
 
   const bills = new Map<number, MonthItem[]>();
   const billsOf = (mi: number) => {
@@ -168,7 +200,7 @@ export function classifyStatement(lines: StatementLine[], ctx: ClassifyContext):
     const value = Math.abs(line.amount);
     const mi = monthIndexOf(line.date);
     const debit = line.amount < 0;
-    const category = debit ? guess(line.description, key) : null;
+    const { category, suggest } = debit ? guess(line.description, key) : { category: null, suggest: undefined };
     const fallback: Choice = debit ? { do: "expense", category } : { do: "income" };
     const row: ReviewRow = { key: `${index}`, line, position, title: prettyTitle(line.description), merchantKey: key, group: debit ? "out" : "in", choice: fallback, fallback };
     const known = (choice: Choice, title: string, message: string) => rows.push({ ...row, group: "known", choice, title, message });
@@ -258,13 +290,10 @@ export function classifyStatement(lines: StatementLine[], ctx: ClassifyContext):
     // Dinheiro para uma pessoa ou outra conta: o texto do banco não diz o que foi.
     const toAccount = others.map((a) => ({ label: `Foi para ${a.name}`, choice: { do: "account", id: a.id } as Choice }));
     if (!learned.has(key) && !category && /^(TED|DOC|TRANSF|TBI|PIX TRANSF|PIX ENVIADO)/.test(d)) {
-      rows.push({ ...row, group: "ask", choice: null, question: { text: "O que foi isso?", options: [
-        ...cats.map((c) => ({ label: c.name, choice: { do: "expense", category: c.id } as Choice })),
-        ...(cats.length ? [] : [{ label: "Um gasto", choice: { do: "expense", category: null } as Choice }]),
-        ...toAccount,
-      ] } });
+      rows.push({ ...row, group: "ask", choice: null, question: { text: "O que foi isso?", category: true, suggest, options: toAccount } });
       return;
     }
+    if (!category) return void rows.push({ ...row, group: "ask", choice: null, question: { text: unknownText(suggest), category: true, suggest, options: [] } });
     rows.push(row);
   });
 
@@ -277,6 +306,111 @@ export function classifyStatement(lines: StatementLine[], ctx: ClassifyContext):
     return !!p && used.has(`o:${p.id}`);
   }
   return { rows, duplicates };
+}
+
+export interface InvoiceContext {
+  /** Nulo quando o cartão será criado. */
+  card: { id: string } | null;
+  /** Mês em que a fatura fecha e data em que vence. */
+  month: string;
+  due: string;
+  categories: Category[];
+  data: FinanceData;
+  stored: StoredLine[];
+}
+
+/** Separa as linhas da fatura: perguntas, já cadastradas, parcelas, compras à vista, créditos e o que fica de fora. */
+export function classifyInvoice(lines: InvoiceLine[], ctx: InvoiceContext): { rows: ReviewRow[]; duplicates: InvoiceLine[] } {
+  const { card, data, stored } = ctx;
+  const cats = ctx.categories.filter((c) => c.kind === "expense" && !isVague(c.name));
+  const learned = learnedCategories(stored, data, cats);
+  const slot = (l: { date: string; amount: number | string }) => `${l.date}|${n(l.amount).toFixed(2)}`;
+  const mine = card ? stored.filter((s) => s.credit_card_id === card.id) : [];
+  const taken = new Map<string, Set<number>>();
+  for (const s of mine) if (s.invoice_month === ctx.month) taken.set(slot(s), (taken.get(slot(s)) ?? new Set()).add(s.position));
+  const before = new Map([...taken].map(([k, v]) => [k, v.size]));
+  const seen = new Map<string, number>();
+  const used = new Set(mine.flatMap((s) => [s.transaction_id && `t:${s.transaction_id}`, s.commitment_id && s.invoice_month === ctx.month && `c:${s.commitment_id}`].filter((x): x is string => !!x)));
+
+  // Compra e estorno do mesmo valor, no mesmo lugar, se anulam.
+  const cancelled = new Set<InvoiceLine>();
+  for (const credit of lines.filter((l) => l.amount > 0 && !PAYMENT.test(normalize(l.description)))) {
+    const word = (x: InvoiceLine) => merchantKey(x.description).replace(/\b(ESTORNO|CANCELAMENTO|CREDITO|DE|COMPRA)\b/g, "").trim().slice(0, 8);
+    const bought = lines.find((l) => l.amount < 0 && !l.installment && !cancelled.has(l) && same(-l.amount, credit.amount) && l.date <= credit.date && word(l) === word(credit));
+    if (bought) { cancelled.add(bought); cancelled.add(credit); }
+  }
+
+  const duplicates: InvoiceLine[] = [];
+  const rows: ReviewRow[] = [];
+  lines.forEach((line, index) => {
+    const key = merchantKey(line.description);
+    const value = Math.abs(line.amount);
+    const debit = line.amount < 0;
+    const base = { key: `${index}`, line, position: 1, title: prettyTitle(line.description), merchantKey: key, installment: line.installment };
+    const skip = (message: string) => void rows.push({ ...base, group: "skip", choice: null, fallback: { do: "income" }, message });
+    if (!debit && PAYMENT.test(normalize(line.description))) return skip("Pagamento da fatura anterior. Não é compra: ele aparece no extrato da conta.");
+    if (cancelled.has(line)) return skip("Compra e estorno do mesmo valor se anulam.");
+
+    const k = slot(line);
+    const nth = (seen.get(k) ?? 0) + 1;
+    seen.set(k, nth);
+    if (nth <= (before.get(k) ?? 0)) { duplicates.push(line); return; }
+    const positions = taken.get(k) ?? new Set<number>();
+    while (positions.has(base.position)) base.position++;
+    taken.set(k, positions.add(base.position));
+
+    if (!debit) { rows.push({ ...base, installment: undefined, group: "in", choice: { do: "income" }, fallback: { do: "income" }, message: "Abate do total da fatura." }); return; }
+
+    const { category, suggest } = guessCategory(line.description, key, cats, learned);
+    const fallback: Choice = { do: "expense", category };
+    const row: ReviewRow = { ...base, group: line.installment ? "parcel" : "out", choice: fallback, fallback };
+
+    if (card && line.installment) {
+      const { number, total } = line.installment;
+      const old = data.commitments.filter((c) => {
+        if (used.has(`c:${c.id}`) || c.credit_card_id !== card.id || c.kind !== "installment" || Math.abs(n(c.installment_amount) - value) > 0.05) return false;
+        const first = c.first_installment ?? 1;
+        return (c.installments_total ?? 0) + first - 1 === total && monthIndexOf(ctx.due) - monthIndexOf(c.first_due_date) + first === number;
+      }).sort((a, b) => Number(nameMatches(b.name, line.description)) - Number(nameMatches(a.name, line.description)))[0];
+      if (old) {
+        used.add(`c:${old.id}`);
+        return void rows.push({ ...row, group: "known", title: old.name, choice: { do: "existingInstallment", id: old.id }, message: `Parcela ${number} de ${total}, já contada no Discovery. Não entra de novo.` });
+      }
+    }
+    // Assinatura já cadastrada neste cartão: o motor já a conta em toda fatura.
+    const signed = card && !line.installment && data.commitments.find((c) => !used.has(`c:${c.id}`) && c.credit_card_id === card.id && c.kind !== "installment"
+      && monthIndexOf(c.first_due_date) <= monthIndexOf(ctx.due) && nameMatches(c.name, line.description) && Math.abs(n(c.installment_amount) - value) <= value * 0.3);
+    if (signed) {
+      used.add(`c:${signed.id}`);
+      const changed = !same(n(signed.installment_amount), value) ? ` O valor cadastrado é ${money(n(signed.installment_amount))}: atualize em Parcelas.` : "";
+      return void rows.push({ ...row, group: "known", title: signed.name, choice: { do: "existingInstallment", id: signed.id }, message: `Assinatura já contada no Discovery. Não entra de novo.${changed}` });
+    }
+    // Despesa fixa cadastrada sem cartão: contaria duas vezes se a compra entrasse à parte.
+    const bill = !line.installment && data.recurring.find((r) => !used.has(`r:${r.id}`) && r.kind === "expense" && billActive(r, monthIndexOf(ctx.due))
+      && nameMatches(r.name, line.description) && Math.abs(n(r.amount) - value) <= value * 0.3);
+    if (bill) {
+      used.add(`r:${bill.id}`);
+      return void rows.push({ ...row, group: "ask", choice: null, question: { text: `É a sua despesa fixa “${bill.name}”? Se for, ela passa a ser cobrada neste cartão e não conta duas vezes.`, options: [
+        { label: "Sim, é ela", choice: { do: "moveBill", id: bill.id } }, { label: "Não, é outra compra", choice: { do: "expense", category } }] } });
+    }
+    if (card && !line.installment) {
+      const manual = data.transactions.find((t) => !used.has(`t:${t.id}`) && t.credit_card_id === card.id && t.kind === "expense" && same(n(t.amount), value) && Math.abs(daysBetween(t.date, line.date)) <= 3);
+      if (manual) {
+        used.add(`t:${manual.id}`);
+        return void rows.push({ ...row, group: "known", title: manual.description, choice: { do: "existing", id: manual.id }, message: `Você já tinha lançado em ${br(manual.date)}. Não entra de novo.` });
+      }
+    }
+    if (!category) return void rows.push({ ...row, group: "ask", choice: null, question: { text: unknownText(suggest), category: true, suggest, options: [] } });
+    rows.push(row);
+  });
+  return { rows, duplicates };
+}
+
+/** Fatura (mês em que fecha) cujo vencimento calculado fica mais perto do que está no arquivo. */
+export function invoiceMonthOf(due: string, closingDay: number, dueDay: number): string {
+  const mi = monthIndexOf(due);
+  return [-2, -1, 0, 1].map((d) => monthKey(mi + d)).sort((a, b) =>
+    Math.abs(daysBetween(invoiceDueDate(a, closingDay, dueDay), due)) - Math.abs(daysBetween(invoiceDueDate(b, closingDay, dueDay), due)))[0]!;
 }
 
 function billActive(r: { start_date: string; end_date: string | null }, mi: number) {
@@ -300,13 +434,15 @@ export function summarizeReview(rows: { line: StatementLine; choice: Choice | nu
 export function toPayload(row: ReviewRow, choice: Choice): Record<string, unknown> {
   const base = { date: row.line.date, description: row.line.description, amount: row.line.amount, position: row.position, merchant_key: row.merchantKey, title: row.title };
   switch (choice.do) {
-    case "expense": return { ...base, action: "transaction", category_id: choice.category };
+    case "expense": return row.installment ? { ...base, action: "installment", category_id: choice.category, ...row.installment } : { ...base, action: "transaction", category_id: choice.category };
     case "income": return { ...base, action: "transaction", category_id: null };
     case "account": return { ...base, action: "transfer", ref: choice.id };
     case "payment": return { ...base, action: "payment", source_type: choice.type, ref: choice.id, month_key: choice.month };
     case "invoice": return { ...base, action: "invoice", ref: choice.card, month_key: choice.month };
     case "linked": return { ...base, action: "linked", ref: choice.income };
     case "existing": return { ...base, action: "existing_transaction", ref: choice.id };
+    case "existingInstallment": return { ...base, action: "existing_installment", ref: choice.id };
+    case "moveBill": return { ...base, action: "move_bill", ref: choice.id };
     case "existingTransfer": return { ...base, action: "existing_transfer", ref: choice.id };
   }
 }

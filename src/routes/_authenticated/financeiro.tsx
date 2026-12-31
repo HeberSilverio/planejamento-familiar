@@ -6,6 +6,7 @@ import { Empty, PageHeader, Panel, Stat } from "@/components/app/ui";
 import { CrudSection, RecordDialog, type Field } from "@/components/app/CrudSection";
 import { EntryTabs } from "@/components/app/EntryTabs";
 import { PayInvoice } from "@/components/app/PayInvoice";
+import { SortOthers } from "@/components/app/SortOthers";
 import { QuickEntry } from "@/components/app/QuickEntry";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -93,7 +94,7 @@ function Page() {
   const expenseStatus = (t: Row) => {
     const card = creditCards.find((c) => c.id === t.credit_card_id);
     if (!card?.closing_day || !card.due_day) return t["paid"] ? "✓ paga" : "pendente";
-    const month = invoiceMonthFor(t.date, card.closing_day);
+    const month = (t["invoice_month"] as string | null) ?? invoiceMonthFor(t.date, card.closing_day);
     const paid = paidInvoices.some((p) => p.credit_card_id === card.id && p.reference_month === month && p.paid_on);
     return paid ? "✓ paga na fatura" : `na fatura de ${monthLabel(monthIndexOf(`${month}-01`))}`;
   };
@@ -150,9 +151,10 @@ function Page() {
 
   return (
     <>
-      <PageHeader title="Lançar"><Button variant="outline" asChild><Link to="/importar"><FileUp /> Importar extrato</Link></Button><Button onClick={() => setEntry(true)}><Plus /> Novo lançamento</Button></PageHeader>
+      <PageHeader title="Lançar"><Button variant="outline" asChild><Link to="/importar"><FileUp /> Importar extrato ou fatura</Link></Button><Button onClick={() => setEntry(true)}><Plus /> Novo lançamento</Button></PageHeader>
       <QuickEntry open={entry} onOpenChange={setEntry} />
       <EntryTabs value={aba} />
+      {(aba === "lancamentos" || aba === "fixas") && <SortOthers />}
 
       {aba === "lancamentos" && (
         <TransactionList transactions={transactions} fields={fields} onNew={() => setEntry(true)}
@@ -210,7 +212,7 @@ function Page() {
               render={(c) => (
                 <Line
                   title={c.name}
-                  sub={`${c.installments_total ? `${c.installments_total}x` : "Recorrente"} · desde ${dateBR(c.first_due_date)}${c.credit_card_id ? ` · ${name(cards, c.credit_card_id)}` : ""}`}
+                  sub={`${c.installments_total ? (Number(c["first_installment"] ?? 1) > 1 ? `Parcelas ${c["first_installment"]} a ${Number(c["first_installment"]) + Number(c.installments_total) - 1}` : `${c.installments_total}x`) : "Recorrente"} · desde ${dateBR(c.first_due_date)}${c.credit_card_id ? ` · ${name(cards, c.credit_card_id)}` : ""}`}
                   value={money(c.installment_amount)}
                 />
               )}
@@ -221,7 +223,7 @@ function Page() {
 
       {aba === "faturas" && (
         <div className="grid items-start gap-6 lg:grid-cols-2">
-          <Panel title="Faturas">
+          <Panel title="Faturas" action={<Button size="sm" variant="kinetic" asChild><Link to="/importar" search={{ tipo: "fatura" }}><FileUp /> Importar fatura</Link></Button>}>
             {visibleInvoices.length === 0
               ? <Empty>Nenhuma compra no cartão ainda. O cartão precisa ter dia de fechamento e de vencimento.</Empty>
               : <ul>{visibleInvoices.map(invoiceLine)}</ul>}
@@ -261,7 +263,7 @@ function Page() {
                 return (
                   <Line
                     title={`${name(creditCards, p.credit_card_id) ?? "Cartão"} · ${p.reference_month}`}
-                    sub={`paga em ${p.paid_on ? dateBR(p.paid_on) : "—"} · de ${name(accounts, p.account_id) ?? "conta removida"}`}
+                    sub={`paga em ${p.paid_on ? dateBR(p.paid_on) : "—"} · de ${name(accounts, p.account_id) ?? "conta não informada"}`}
                     value={inv ? money(inv.total) : "fatura sem compras"}
                   />
                 );

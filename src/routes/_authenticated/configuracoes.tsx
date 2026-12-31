@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useTable, useTableMutations } from "@/lib/data/tables";
+import { VAGUE_MESSAGE, isVague } from "@/lib/setup";
 import type { Settings } from "@/lib/finance/types";
 
 export const Route = createFileRoute("/_authenticated/configuracoes")({
@@ -39,6 +40,7 @@ function Page() {
           title="Categorias"
           addLabel="Nova categoria"
           orderBy="name"
+          check={(v) => (v["kind"] === "expense" && isVague(String(v["name"])) ? VAGUE_MESSAGE : null)}
           fields={[
             { name: "name", label: "Nome", type: "text", required: true },
             { name: "kind", label: "Tipo", type: "select", options: kindOpts, default: "expense", required: true },

@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Drawer } from "./Drawer";
 import { MoneyInput } from "./MoneyInput";
 import { NewCategory } from "./NewCategory";
+import { isVague } from "@/lib/setup";
 import { Chips } from "./Segmented";
 import { useOptions } from "@/lib/data/options";
 import { useTable, useTableMutations } from "@/lib/data/tables";
@@ -42,7 +43,7 @@ function EntryForm({ onDone }: { onDone: () => void }) {
   const income = kind === "income";
   const card = income ? undefined : cards.find((c) => c.id === source);
   const sources = [...accounts, ...(income ? [] : cards)].map((s) => ({ value: s.id, label: s.name }));
-  const cats = categories.filter((c) => c.kind === kind).map((c) => ({ value: c.id, label: c.name }));
+  const cats = categories.filter((c) => c.kind === kind && !(kind === "expense" && isVague(c.name))).map((c) => ({ value: c.id, label: c.name }));
   const canSplit = !!card?.closing_day && !!card.due_day;
   const count = canSplit ? Math.max(1, Math.min(48, Number(times) || 1)) : 1;
   const busy = transactions.insert.isPending || commitments.insert.isPending;

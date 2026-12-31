@@ -38,6 +38,7 @@ export function CrudSection<T extends AnyRow>({
   orderBy,
   footer,
   filter,
+  check,
 }: {
   table: TableName;
   title: ReactNode;
@@ -48,6 +49,8 @@ export function CrudSection<T extends AnyRow>({
   orderBy?: string;
   footer?: ReactNode;
   filter?: (row: T) => boolean;
+  /** Motivo para recusar os valores, ou nulo. */
+  check?: (values: Record<string, unknown>) => string | null;
 }) {
   const { data = [], isLoading } = useTable<T>(table, orderBy);
   const { insert, update, remove } = useTableMutations(table, invalidate);
@@ -95,6 +98,8 @@ export function CrudSection<T extends AnyRow>({
         fields={fields}
         initial={editing}
         onSubmit={async (values) => {
+          const problem = check?.(values);
+          if (problem) return void toast.error(problem);
           if (editing) await update.mutateAsync({ id: editing.id, values });
           else await insert.mutateAsync(values);
           toast.success("Salvo");

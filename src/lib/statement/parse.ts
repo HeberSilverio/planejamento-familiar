@@ -30,7 +30,7 @@ export function decodeText(bytes: Uint8Array): string {
   }
 }
 
-const AMOUNT = /^[+\-−–]?(?:R\$)?[+\-−–]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}[+\-−–DC]?$/i;
+export const AMOUNT = /^[+\-−–]?(?:R\$)?[+\-−–]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}[+\-−–DC]?$/i;
 
 /** "1.234,56", "-R$ 10,00", "10,00-", "10,00 D" e também "1234.56". */
 export function parseAmount(raw: string): number | null {
@@ -101,10 +101,10 @@ export function parseCsv(text: string, today: string): Statement {
   const raw = text.split(/\r?\n/).filter((l) => l.trim());
   const sep = [";", "\t", ","].map((s) => ({ s, n: raw.reduce((a, l) => a + splitCsv(l, s).length - 1, 0) })).sort((a, b) => b.n - a.n)[0]!.s;
   const rows = raw.map((l) => splitCsv(l, sep));
-  const headAt = rows.findIndex((r) => r.some((c) => /^DATA\b/.test(normalize(c))) && r.some((c) => /VALOR|CREDITO|DEBITO|ENTRADA|SAIDA/.test(normalize(c))));
+  const headAt = rows.findIndex((r) => r.some((c) => /^DAT[AE]\b/.test(normalize(c))) && r.some((c) => /VALOR|AMOUNT|CREDITO|DEBITO|ENTRADA|SAIDA/.test(normalize(c))));
   const head = headAt >= 0 ? rows[headAt]!.map(normalize) : [];
   const col = (re: RegExp) => head.findIndex((h) => re.test(h));
-  const at = { date: col(/^DATA\b/), value: col(/VALOR/), credit: col(/CREDITO|ENTRADA/), debit: col(/DEBITO|SAIDA/), balance: col(/SALDO/), desc: col(/DESCRI|LANCAMENTO|HISTORICO|TITULO|ESTABELEC|DETALHE/) };
+  const at = { date: col(/^DAT[AE]\b/), value: col(/^(?!.*US).*(VALOR|AMOUNT)/), credit: col(/CREDITO|ENTRADA/), debit: col(/DEBITO|SAIDA/), balance: col(/SALDO/), desc: col(/DESCRI|LANCAMENTO|HISTORICO|TITULO|TITLE|ESTABELEC|DETALHE/), parcel: col(/^PARCELA/) };
   const lines: StatementLine[] = [];
   const balances: Checkpoint[] = [];
   for (const r of rows.slice(headAt + 1)) {
@@ -121,7 +121,10 @@ export function parseCsv(text: string, today: string): Statement {
     if (/^SALDO\b/.test(normalize(description))) {
       const balance = numeric(r[at.balance]) ?? amount;
       if (balance != null) balances.push({ date, balance });
-    } else if (amount) lines.push({ date, amount, description: description || "Sem descrição" });
+    } else if (amount) {
+      const parcel = /\d+ ?(\/|de) ?\d+/i.exec(r[at.parcel] ?? "")?.[0];
+      lines.push({ date, amount, description: `${description || "Sem descrição"}${parcel ? ` ${parcel}` : ""}` });
+    }
   }
   return { lines, balances };
 }
@@ -144,7 +147,7 @@ function headerColumns(words: Cell[]): Column[] | null {
 }
 
 /** Quebra os pedaços em palavras, estimando a posição de cada uma. */
-function toWords(cells: Cell[]): Cell[] {
+export function toWords(cells: Cell[]): Cell[] {
   const joined: Cell[] = [];
   for (const c of [...cells].sort((a, b) => a.x - b.x)) {
     const last = joined.at(-1);

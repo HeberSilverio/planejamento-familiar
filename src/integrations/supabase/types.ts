@@ -173,6 +173,7 @@ export type Database = {
       }
       commitments: {
         Row: {
+          first_installment: number
           front: string | null
           category_id: string | null
           counts_toward_goal: boolean
@@ -192,6 +193,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          first_installment?: number
           front?: string | null
           category_id?: string | null
           counts_toward_goal?: boolean
@@ -210,6 +212,7 @@ export type Database = {
           user_id?: string
         }
         Update: {
+          first_installment?: number
           front?: string | null
           category_id?: string | null
           counts_toward_goal?: boolean
@@ -1047,7 +1050,11 @@ export type Database = {
       }
       statement_imports: {
         Row: {
-          account_id: string
+          credit_card_id: string | null
+          invoice_month: string | null
+          created_card: boolean
+          created_payment_id: string | null
+          account_id: string | null
           created_at: string
           id: string
           lines_count: number
@@ -1058,7 +1065,11 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          account_id: string
+          credit_card_id?: string | null
+          invoice_month?: string | null
+          created_card?: boolean
+          created_payment_id?: string | null
+          account_id?: string | null
           created_at?: string
           id?: string
           lines_count?: number
@@ -1068,7 +1079,11 @@ export type Database = {
           user_id?: string
         }
         Update: {
-          account_id?: string
+          credit_card_id?: string | null
+          invoice_month?: string | null
+          created_card?: boolean
+          created_payment_id?: string | null
+          account_id?: string | null
           created_at?: string
           id?: string
           lines_count?: number
@@ -1081,7 +1096,10 @@ export type Database = {
       }
       statement_lines: {
         Row: {
-          account_id: string
+          credit_card_id: string | null
+          invoice_month: string | null
+          commitment_id: string | null
+          account_id: string | null
           action: string
           amount: number
           card_invoice_id: string | null
@@ -1102,7 +1120,10 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          account_id: string
+          credit_card_id?: string | null
+          invoice_month?: string | null
+          commitment_id?: string | null
+          account_id?: string | null
           action: string
           amount: number
           card_invoice_id?: string | null
@@ -1122,7 +1143,10 @@ export type Database = {
           user_id?: string
         }
         Update: {
-          account_id?: string
+          credit_card_id?: string | null
+          invoice_month?: string | null
+          commitment_id?: string | null
+          account_id?: string | null
           action?: string
           amount?: number
           card_invoice_id?: string | null
@@ -1145,6 +1169,7 @@ export type Database = {
       }
       transactions: {
         Row: {
+          invoice_month: string | null
           front: string | null
           reimbursed_on: string | null
           account_id: string | null
@@ -1165,6 +1190,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          invoice_month?: string | null
           front?: string | null
           reimbursed_on?: string | null
           account_id?: string | null
@@ -1184,6 +1210,7 @@ export type Database = {
           user_id?: string
         }
         Update: {
+          invoice_month?: string | null
           front?: string | null
           reimbursed_on?: string | null
           account_id?: string | null
@@ -1384,6 +1411,10 @@ export type Database = {
           has_account: boolean
           inviter_name: string
         }[]
+      }
+      import_card_invoice: {
+        Args: { p_card: Json; p_month: string; p_due: string; p_paid: boolean; p_lines: Json }
+        Returns: string
       }
       import_statement: {
         Args: { p_account: string; p_lines: Json }
